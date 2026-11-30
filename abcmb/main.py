@@ -225,7 +225,7 @@ class Model(eqx.Module):
         full_params = self.add_derived_parameters(params)
         return self.run_cosmology_abbr(full_params)
 
-    def run_parallel_cosmologies(self, params_list, k_chunk_size=100, shard=None):
+    def run_parallel_cosmologies(self, params_list, k_chunk_size=100, shard=True):
         """
         Batched evaluation of several cosmologies at once (uses a refactored pipeline
         for performance).
@@ -237,11 +237,12 @@ class Model(eqx.Module):
         k_chunk_size : int, optional
             Number of wavenumbers per compiled perturbation kernel.  Defaults
             to 100.
-        shard : bool or None, optional
-            Split cosmologies across visible GPUs (fails if no GPUs).  This will pad batches 
-            to a multiple of the number of GPUs by repeating the last cosmology (removed from 
-            output). True always attempts to shard, False restricts to one device, None shards 
-            if multiple devices are automatically detected.  Defaults to None.
+        shard : bool, optional
+            If True, split the cosmologies across the visible GPUs when there is more
+            than one, padding the batch to a multiple of the GPU count by repeating the
+            last cosmology (the padding is removed from the output).  With a single GPU,
+            or none, nothing is split.  False keeps everything on one device.  Defaults
+            to True.
 
         Returns:
         --------

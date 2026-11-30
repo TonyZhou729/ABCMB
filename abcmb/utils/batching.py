@@ -4,16 +4,17 @@ import equinox as eqx
 from jax.sharding import Mesh, NamedSharding, PartitionSpec
 
 
-def make_shardfn(shard=None):
+def make_shardfn(shard=True):
     """
     Make a sharding function that places every array of a pytree on all
     visible GPUs.
 
     Parameters:
     -----------
-    shard: bool or None, optional
-        True always attempts to shard, False restricts to one device, None shards if
-        multiple devices are automatically detected.  Defaults to None.
+    shard: bool, optional
+        True splits the arrays across the visible GPUs when there is more than one
+        (with a single GPU, or none, nothing is split); False keeps everything on one
+        device.  Defaults to True.
 
     Returns:
     --------
@@ -26,7 +27,7 @@ def make_shardfn(shard=None):
         gpus = jax.devices('gpu')
     except Exception:
         gpus = []
-    if not (shard or (shard is None and len(gpus) > 1)):
+    if not shard or len(gpus) < 2:
         return None, len(gpus)
     mesh = Mesh(np.asarray(gpus), axis_names=('batch',))
     split, replicated = NamedSharding(mesh, PartitionSpec('batch')), NamedSharding(mesh, PartitionSpec())
