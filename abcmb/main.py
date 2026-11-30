@@ -260,7 +260,7 @@ class Model(eqx.Module):
         return Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
                       Pk, self.SS.ells, self.SS.k_axis_Pk_output, None, None, params, Pk_nl=Pk_nl)
 
-    def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=None, spectra_chunk=None):
+    def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
         """
         Batched TT, TE and EE and their forward-mode derivatives along several directions.
 
@@ -281,8 +281,12 @@ class Model(eqx.Module):
             add_derived_parameters for each cosmology.
         k_chunk_size : int, optional
             Number of wavenumbers per compiled perturbation kernel.  Defaults to 100.
-        shard : bool or None, optional
-            As in run_parallel_cosmologies.  Defaults to None.
+        shard : bool, optional
+            If True, split the cosmologies across the visible GPUs when there is more
+            than one, padding the batch to a multiple of the GPU count by repeating the
+            last cosmology (the padding is removed from the output).  With a single GPU,
+            or none, nothing is split.  False keeps everything on one device.  Defaults
+            to True.
         spectra_chunk : int or None, optional
             Cosmologies per device in each call of the spectrum stage, which sets the
             memory peak.  Defaults to None (all at once).

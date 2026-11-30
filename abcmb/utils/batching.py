@@ -43,7 +43,7 @@ def make_shardfn(shard=True, axis=0):
     return shardfn, len(gpus)
 
 
-def stack_batch(params_list, params_dots=None, shard=None):
+def stack_batch(params_list, params_dots=None, shard=True):
     """
     Stack per-cosmology parameter dicts, and optionally tangent directions, along
     a leading batch axis for the different stages of computation.
@@ -59,9 +59,9 @@ def stack_batch(params_list, params_dots=None, shard=None):
         One dict per tangent direction: tangents of entries in params_list, each a scalar
         or an array with a leading axis over the number of cosmologies evaluated in 
         parallel.  Missing entries are 0--defaults to None (no directions).
-    shard : bool or None, optional
-        True always attempts to shard, False restricts to one device, None shards if
-        multiple devices are automatically detected.  Defaults to None.
+    shard : bool, optional
+        As in make_shardfn: True splits the cosmologies across the visible GPUs when
+        there is more than one; False keeps everything on one device.  Defaults to True.
 
     Returns:
     --------
