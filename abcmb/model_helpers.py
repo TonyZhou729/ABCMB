@@ -10,8 +10,8 @@ from .utils.interpolators import bilinear_interp
 from .utils.type_helpers import _to_float
 from .utils.batching import jvp_stage
 from .background import BackgroundPreRecomb, Background, ReionizationModelFromZ, ReionizationModelFromTau
-from .linx import const as linxconst
-from .linx import thermo as linxThermo
+from linx import const as linxconst
+from linx import thermo as linxThermo
 
 
 def run_cosmology_abbr(self, params : dict):
