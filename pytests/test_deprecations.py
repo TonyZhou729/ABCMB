@@ -7,6 +7,8 @@ sys.path.append(file_dir + '/../')
 import abcmb.main  # importing the module registers its @deprecated functions
 import abcmb.constants  # deprecated modules register when imported
 import abcmb.ABCMBTools
+import abcmb.linx
+import abcmb.hyrex
 from abcmb.utils.deprecation import _REGISTRY, _parse
 from abcmb.version import __version__
 
