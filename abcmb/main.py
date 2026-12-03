@@ -262,7 +262,7 @@ class Model(eqx.Module):
 
     def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
         """
-        Batched TT, TE and EE and their forward-mode derivatives along several directions.
+        Batched Cls and their forward-mode derivatives along several directions.
 
         Runs the stages of run_parallel_cosmologies one at a time under jax.jvp, with
         all directions pushed through each stage together, so the pipeline is solved
@@ -294,8 +294,8 @@ class Model(eqx.Module):
         Returns:
         --------
         tuple
-            (Cls, Cls_dot): Cls = (TT, TE, EE), each of shape (n_cosmologies, n_l);
-            Cls_dot the same with a leading direction axis
+            (Cls, Cls_dot): Cls = (TT, TE, EE), plus (Clpp, BB) if specs["lensing"], 
+            each of shape (n_cosmologies, n_l); Cls_dot the same with a leading direction axis
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
@@ -313,8 +313,9 @@ class Model(eqx.Module):
             if shardfn is not None:
                 prim, tang = shardfn(prim), dir_shardfn(tang)
             parts.append(jvp_stage(self._cls_vmapped, prim, tang))
-        Cls = tuple(jnp.concatenate([c[i] for c, _ in parts])[:num_cosmologies] for i in range(3))
-        Cls_dot = tuple(jnp.concatenate([d[i] for _, d in parts], axis=1)[:, :num_cosmologies] for i in range(3))
+        n_cls = len(parts[0][0])
+        Cls = tuple(jnp.concatenate([c[i] for c, _ in parts])[:num_cosmologies] for i in range(n_cls))
+        Cls_dot = tuple(jnp.concatenate([d[i] for _, d in parts], axis=1)[:, :num_cosmologies] for i in range(n_cls))
         return Cls, Cls_dot
 
     run_cosmology_abbr     = model_helpers.run_cosmology_abbr
