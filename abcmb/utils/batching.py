@@ -66,9 +66,9 @@ def stack_batch(params_list, params_dots=None, shard=True):
     Returns:
     --------
     tuple
-        (params_stack, params_dot_out, shardfn, dir_shardfn, n_dev):
+        (params_stack, params_dots_out, shardfn, dir_shardfn, n_dev):
         params_stack : dict, a single dict with a leading batch axis
-        params_dot_out : dict or None, tangents with a leading direction axis, followed by 
+        params_dots_out : dict or None, tangents with a leading direction axis, followed by 
             the batch axis.  None if no directions are provided.
         shardfn, dir_shardfn : callable or None, sharding function for cosmologies 
             (axis 0) and tangents (axis 1), respectively.  None when not sharding.  
@@ -80,20 +80,20 @@ def stack_batch(params_list, params_dots=None, shard=True):
     pad = (-num_cosmologies) % n_dev if shardfn is not None else 0
     params_stack = _to_float(jax.tree_util.tree_map(lambda *xs: jnp.stack(xs), *(list(params_list) + [params_list[-1]] * pad)))
 
-    params_dot_out = None
+    params_dots_out = None
     dir_shardfn = None
     if params_dots is not None: # broadcast, pad, stack
         def tangent(d):
             t = {k: jnp.broadcast_to(jnp.asarray(0. if d.get(k) is None else d[k], v.dtype), (num_cosmologies,)+v.shape[1:])
                 for k, v in params_stack.items()}
             return jax.tree_util.tree_map(lambda x: jnp.concatenate([x, jnp.repeat(x[-1:], pad, axis=0)]), t)
-        params_dot_out = jax.tree_util.tree_map(lambda *xs: jnp.stack(xs), *[tangent(d) for d in params_dots])
+        params_dots_out = jax.tree_util.tree_map(lambda *xs: jnp.stack(xs), *[tangent(d) for d in params_dots])
     if shardfn is not None:
         params_stack = shardfn(params_stack)
-        if params_dot_out is not None:
+        if params_dots_out is not None:
             dir_shardfn = make_shardfn(shard, axis=1)[0]
-            params_dot_out = dir_shardfn(params_dot_out)
-    return params_stack, params_dot_out, shardfn, dir_shardfn, n_dev
+            params_dots_out = dir_shardfn(params_dots_out)
+    return params_stack, params_dots_out, shardfn, dir_shardfn, n_dev
 
 
 def jvp_stage(fn, primals, tangents=None):
