@@ -13,7 +13,7 @@ file_dir = os.path.dirname(__file__)
 from .hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated
-from .utils.batching import stack_batch, jvp_stage
+from .utils.batching import stack_batch, jvp_stage, jvp_stage_chunked
 
 from .linx.background import BackgroundModel
 from .linx.abundances import AbundanceModel
@@ -303,20 +303,12 @@ class Model(eqx.Module):
         PT, PT_dot = jvp_stage(lambda bg, p: self.PE.full_evolution_batched((bg, p), k_chunk_size=k_chunk_size),
                                 (BG, params), (BG_dot, params_dot))
 
-        num_padded = next(iter(params.values())).shape[0]
-        step = num_padded if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)
-        parts = []
-        for s in range(0, num_padded, step):
-            prim = jax.tree_util.tree_map(lambda x: x[s:s + step] if eqx.is_array(x) and x.ndim > 0 else x, (PT, BG, params))
-            tang = jax.tree_util.tree_map(lambda x: x[:, s:s + step] if eqx.is_array(x) and x.ndim > 1 else x,
-                                          (PT_dot, BG_dot, params_dot))
-            if shardfn is not None:
-                prim, tang = shardfn(prim), dir_shardfn(tang)
-            parts.append(jvp_stage(self._cls_vmapped, prim, tang))
-        n_cls = len(parts[0][0])
-        Cls = tuple(jnp.concatenate([c[i] for c, _ in parts])[:num_cosmologies] for i in range(n_cls))
-        Cls_dot = tuple(jnp.concatenate([d[i] for _, d in parts], axis=1)[:, :num_cosmologies] for i in range(n_cls))
-        return Cls, Cls_dot
+        # need additional chunking for memory management through e.g. spectra
+        chunk = None if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)
+        Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
+                                         chunk, shardfn, dir_shardfn)        
+        # remove any padding that may have been added to fill the GPU
+        return tuple(c[:num_cosmologies] for c in Cls), tuple(d[:, :num_cosmologies] for d in Cls_dot)
 
     run_cosmology_abbr     = model_helpers.run_cosmology_abbr
     get_BG_pre_recomb      = model_helpers.get_BG_pre_recomb

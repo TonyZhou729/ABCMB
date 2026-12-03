@@ -123,3 +123,43 @@ def jvp_stage(fn, primals, tangents=None):
     f = lambda *ds: fn(*(eqx.combine(d, s) for d, s in zip(ds, statics)))
     out, out_dot = jax.vmap(lambda *ts: jax.jvp(f, diffs, ts), out_axes=(None, 0))(*tangents)
     return out, eqx.filter(out_dot, eqx.is_inexact_array)
+
+def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shardfn=None):
+    """
+    jvp_stage over consecutive chunks of the batch axis, with the outputs
+    concatenated, to bound the memory of a stage that is independent per
+    cosmology.
+
+    Parameters:
+    -----------
+    fn : callable
+        Pipeline stage, batched over the leading axis of its inputs
+    primals : tuple of pytrees
+        Inputs of fn; every array with a leading batch axis
+    tangents : tuple of pytrees
+        Tangents of the inexact-array leaves of primals, with a leading direction
+        axis followed by the batch axis
+    chunk : int or None, optional
+        Batch entries per call of fn.  Defaults to None (the whole batch at once).
+    shardfn, dir_shardfn : callable or None, optional
+        As returned by stack_batch, applied to each chunk of primals and tangents.
+        Defaults to None (no sharding).
+
+    Returns:
+    --------
+    tuple
+        (out, out_dot) as from jvp_stage, concatenated over the chunks
+    """
+    n = next(x.shape[0] for x in jax.tree_util.tree_leaves(primals) if eqx.is_array(x) and x.ndim > 0)
+    chunk = n if chunk is None else chunk
+    parts = []
+    # re-shard across all GPUs according to chunk
+    for s in range(0, n, chunk):
+        prim = jax.tree_util.tree_map(lambda x: x[s:s + chunk] if eqx.is_array(x) and x.ndim > 0 else x, primals)
+        tang = jax.tree_util.tree_map(lambda x: x[:, s:s + chunk] if eqx.is_array(x) and x.ndim > 1 else x, tangents)
+        if shardfn is not None:
+            prim, tang = shardfn(prim), dir_shardfn(tang)
+        parts.append(jvp_stage(fn, prim, tang))
+    out = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs), *[p for p, _ in parts])
+    out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1), *[d for _, d in parts])
+    return out, out_dot
