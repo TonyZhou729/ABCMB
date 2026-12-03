@@ -6,9 +6,9 @@ import equinox as eqx
 from diffrax import diffeqsolve, ODETerm, Kvaerno5, Tsit5, SaveAt, PIDController, ForwardMode
 import optimistix as optx
 
-from .hyrex.array_with_padding import array_with_padding
-from .hyrex import recomb_functions
-from .hyrex.hyrex import RecombInputs
+from hyrex.array_with_padding import array_with_padding
+from hyrex import recomb_functions
+from hyrex.hyrex import RecombInputs
 from .utils import interpolators
 from .utils import constants as cnst
 

@@ -10,14 +10,13 @@ import jax
 import os
 file_dir = os.path.dirname(__file__)
 
-from .hyrex import hyrex
+from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated
 from .utils.batching import stack_batch, jvp_stage, jvp_stage_chunked
 
-from .linx.background import BackgroundModel
-from .linx.abundances import AbundanceModel
-from .linx.nuclear import NuclearRates
+from linx import BackgroundModel, AbundanceModel
+from linx.nuclear import NuclearRates
 from . import model_helpers
 
 config.update("jax_enable_x64", True)
