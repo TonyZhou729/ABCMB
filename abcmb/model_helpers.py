@@ -574,8 +574,7 @@ def _spectra_vmapped(self, PT, BG, params):
 @eqx.filter_jit
 def _cls_vmapped(self, PT, BG, params):
     """
-    TT, TE and EE vmapped over the leading axis of params (lensed Clpp and BB are
-    dropped inside the same jit, so neither they nor their tangents are computed).
+    Cls vmapped over the leading axis of params.
 
     Parameters:
     -----------
@@ -586,6 +585,7 @@ def _cls_vmapped(self, PT, BG, params):
     Returns:
     --------
     tuple
-        (ClTT, ClTE, ClEE)
+        (ClTT, ClTE, ClEE), plus (Clpp, ClBB) if specs["lensing"]
     """
-    return jax.vmap(self.SS.get_Cl)(PT, BG, params)[:3]
+    Cls = jax.vmap(self.SS.get_Cl)(PT, BG, params)
+    return Cls if self.specs["lensing"] else Cls[:3]
