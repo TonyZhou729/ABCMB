@@ -14,6 +14,7 @@ from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated
 from .utils.batching import stack_batch, jvp_stage, jvp_stage_chunked
+from .utils.tables import Output
 
 from linx import BackgroundModel, AbundanceModel
 from linx.nuclear import NuclearRates
@@ -321,53 +322,3 @@ class Model(eqx.Module):
     _get_BG_vmapped            = model_helpers._get_BG_vmapped
     _spectra_vmapped           = model_helpers._spectra_vmapped
     _cls_vmapped               = model_helpers._cls_vmapped
-
-class Output(eqx.Module):
-    """
-    Object containing final and intermediate results from one cosmological simulation.
-
-    Attributes:
-    -----------
-    ClTT : jnp.array
-        Temperature-temperature power spectrum
-    ClTE : jnp.array
-        Temperature-polarization power spectrum
-    ClEE : jnp.array
-        Polarization-polarization power spectrum
-    Clpp : jnp.array or None
-        Lensing potential power spectrum.  None if specs["lensing"]=False.
-    ClBB : jnp.array or None
-        Lensed B-mode power spectrum (induced from scalar perturbations).  None if specs["lensing"]=False.
-    Pk : jnp.array
-        Linear matter power spectrum at z=0
-    l : jnp.array
-        Multipoles l at which ClTT/ClTE/ClEE are output
-    k : jnp.array
-        Wavenumbers k at with Pk is output
-    BG  : background.Background
-        Background object containing functions like Hubble, recombination history, etc
-    PT : perturbations.PerturbationTable
-        Perturbation table including perturbations for all fluids
-    params : dict
-        Complete parameter dictionary including derived parameters
-    Pk_nl : jnp.array or None
-        HALOFIT non-linear matter power spectrum at z=0 on the same k-grid,
-        or None if the model was built without ``nonlinear="halofit"``
-    
-    """
-
-    # Power spectra
-    ClTT : jnp.array
-    ClTE : jnp.array
-    ClEE : jnp.array
-    Clpp : jnp.array
-    ClBB : jnp.array
-    Pk   : jnp.array
-
-    l  : jnp.array
-    k  : jnp.array
-    BG : background.Background
-    PT : perturbations.PerturbationTable
-    params : dict
-
-    Pk_nl : jnp.array = None

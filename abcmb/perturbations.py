@@ -7,6 +7,7 @@ import equinox as eqx
 
 from .utils import constants as cnst
 from .utils import quadrature
+from .utils.tables import PerturbationTable
 
 import os
 file_dir = os.path.dirname(__file__)
@@ -700,52 +701,3 @@ class PerturbationEvolver(eqx.Module):
             metric_alpha_prime,
             species_perturbations,
         )
-
-class PerturbationTable(eqx.Module):
-    """
-    Interpolatable table of perturbation evolution.
-
-    Stores perturbation modes as 2D arrays over wavenumber and time
-    for efficient interpolation. Per-species perturbations in physically
-    meaningful form are accessible via species_perturbations.
-
-    Attributes:
-    -----------
-    k : array
-        Wavenumber grid (units: Mpc^{-1})
-    lna : array
-        Logarithm of scale factor grid
-    delta_m : array
-        Total matter density perturbation, weighted sum over all matter species
-    delta_cb : array
-        Density perturbation weighted over all matter species except massive neutrinos
-    theta_b_prime : array
-        Baryon velocity derivative (backward-calculated from Boltzmann equations)
-    metric_eta : array
-        Metric perturbation η
-    metric_h_prime : array
-        Time derivative of metric h
-    metric_eta_prime : array
-        Time derivative of metric η
-    metric_alpha : array
-        Derived metric perturbation α
-    metric_alpha_prime : array
-        Time derivative of metric α
-    species_perturbations : dict
-        Named perturbation arrays for each species, keyed by species name.
-        Each value is a dict {quantity: array(Nlna, Nk)}.
-        Species with no perturbations (e.g. dark energy) map to {}.
-    """
-    k             : jnp.array
-    lna           : jnp.array
-    delta_m       : jnp.array
-    delta_cb      : jnp.array
-    theta_b_prime : jnp.array
-
-    metric_eta         : jnp.array
-    metric_h_prime     : jnp.array
-    metric_eta_prime   : jnp.array
-    metric_alpha       : jnp.array
-    metric_alpha_prime : jnp.array
-
-    species_perturbations : dict

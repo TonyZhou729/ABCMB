@@ -9,6 +9,7 @@ from .utils import constants as cnst
 from .utils.interpolators import bilinear_interp
 from .utils.type_helpers import _to_float
 from .utils.batching import jvp_stage
+from .utils.tables import Output
 from .background import BackgroundPreRecomb, Background, ReionizationModelFromZ, ReionizationModelFromTau
 from linx import const as linxconst
 from linx import thermo as linxThermo
@@ -109,9 +110,6 @@ def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_
     --------
     Output
     """
-    # deferred: abcmb.main imports this module
-    from .main import Output
-
     # Compute background and linear perturbations
     PT, BG = self.get_PTBG(params, pre_BG, recomb_output)
 
