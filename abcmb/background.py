@@ -585,7 +585,7 @@ class Background(BackgroundPreRecomb):
     def __init__(self, pre_BG, recomb_output, params, ReionModel):
         """
         Initialize Background cosmology module.
- 
+
         Consolidates pre-recombination and recombination elements of background cosmology.
 
         Parameters:
@@ -976,17 +976,45 @@ class Background(BackgroundPreRecomb):
 
     def _dkappa_d_dlna(self, lna, params):
         """
-        Slope of the baryon drag optical depth, dκ_d/d(ln a) = -1/(τc × aH × R).
+        Compute the slope of the baryon drag optical depth.
 
-        The integrand of _tabulate_kappa_d, and the exact slope for its Hermite interpolation.
+        dκ_d/d(ln a) = -1/(τc × aH × R).  This is the integrand of
+        _tabulate_kappa_d, and the exact slope at the grid nodes for the
+        Hermite interpolation of κ_d in lna_d.
+
+        Parameters:
+        -----------
+        lna : float
+            Logarithm of scale factor
+        params : dict
+            Cosmological parameters
+
+        Returns:
+        --------
+        float
+            dκ_d/dlna (units: dimensionless)
         """
         return -1./self.tau_c(lna, params)/self.aH(lna, params)/self.R_ratio_lna(lna, params)
 
     def _drs_dlna(self, lna, params):
         """
-        Slope of the sound horizon, drs/d(ln a) = cs/aH with cs = 1/√(3(1+R)).
+        Compute the slope of the sound horizon.
 
-        The integrand of _tabulate_rs, and the exact slope for its Hermite interpolation.
+        drs/d(ln a) = cs/aH, with sound speed cs = 1/√(3(1+R)).  This is the
+        integrand of _tabulate_rs, and the exact slope at the grid nodes for
+        the Hermite interpolation of rs in rs_d.
+
+        Parameters:
+        -----------
+        lna : float
+            Logarithm of scale factor
+        params : dict
+            Cosmological parameters
+
+        Returns:
+        --------
+        float
+            drs/dlna (units: Mpc)
         """
         return 1./jnp.sqrt(3*(1+self.R_ratio_lna(lna, params))) / (self.aH(lna, params))
 
@@ -1086,7 +1114,7 @@ class Background(BackgroundPreRecomb):
         Returns:
         --------
         float
-            ln a at baryon decoupling (units: dimensionless)
+            lna at baryon decoupling (units: dimensionless)
         """
         kappa_d_tab = self._tabulate_kappa_d(params)
         dkappa_d_tab = vmap(self._dkappa_d_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
@@ -1095,7 +1123,7 @@ class Background(BackgroundPreRecomb):
 
         # κ_d falls with ln a, so reverse both arrays for jnp.interp
         lna_d = jnp.interp(1.0, kappa_d_tab[::-1], self.lna_tau_tab[::-1])
-        # Fixed Newton iterations (3 steps seems more than enough) to narrow in on the right value.
+        # Fixed Newton steps (3 steps seems more than enough) to narrow in on the right value.
         # Might as well use the derivative function when we have it. 
         for i in range(3):
             lna_d = lna_d - (kappa_d(lna_d) - 1.) / self._dkappa_d_dlna(lna_d, params)
