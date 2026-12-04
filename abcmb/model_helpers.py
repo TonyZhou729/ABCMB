@@ -134,11 +134,21 @@ def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_
         Clpp = None
         ClBB = None
 
+    # BAO distances at specs["z_bao"], in Mpc (flat universe): D_M = tau0 - tau(z), and
+    # D_H = c / H = 1 / ((1 + z) aH), with aH the conformal Hubble rate in 1/Mpc; and r_d, the sound
+    # horizon at baryon drag.
+    z_bao = jnp.asarray(self.specs["z_bao"])
+    lna_bao = -jnp.log1p(z_bao)
+    D_M = BG.tau0 - jax.vmap(BG.tau)(lna_bao)
+    D_H = 1.0 / ((1.0 + z_bao) * jax.vmap(BG.aH, in_axes=(0, None))(lna_bao, params))
+    rs_d = BG.rs_d(params)
+
     # Package
     output = Output(
         Cls[0], Cls[1], Cls[2], Clpp, ClBB, Pk,
         l, k, BG, PT, params,
-        Pk_nl=Pk_nl
+        Pk_nl=Pk_nl,
+        z_bao=self.specs["z_bao"], D_M=D_M, D_H=D_H, rs_d=rs_d,
     )
 
     return output
