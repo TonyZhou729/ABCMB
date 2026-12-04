@@ -13,5 +13,6 @@ Detailed API documentation
    abcmb.utils.batching
    abcmb.utils.bessel
    abcmb.utils.constants
+   abcmb.utils.fixediter_kvaerno5
    abcmb.utils.interpolators
    abcmb.utils.quadrature
