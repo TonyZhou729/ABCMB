@@ -294,9 +294,12 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        tuple
-            (Cls, Cls_dot): Cls = (TT, TE, EE), plus (Clpp, BB) if specs["lensing"], 
-            each of shape (n_cosmologies, n_l); Cls_dot the same with a leading direction axis
+        Output
+            Cls and parameters with a leading batch axis, as in run_parallel_cosmologies
+            (Pk, Pk_nl, k, BG and PT are None), and Cls derivatives along params_dots in
+            ClTT_batched_dot, ClTE_batched_dot, ClEE_batched_dot, plus Clpp_batched_dot 
+            and ClBB_batched_dot if specs["lensing"], each of shape 
+            (n_directions, n_cosmologies, n_l).
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
@@ -309,7 +312,13 @@ class Model(eqx.Module):
         Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)        
         # remove any padding that may have been added to fill the GPU
-        return tuple(c[:num_cosmologies] for c in Cls), tuple(d[:, :num_cosmologies] for d in Cls_dot)
+        Cls, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], (Cls, params))
+        Cls_dot = tuple(d[:, :num_cosmologies] for d in Cls_dot)
+        lensed = self.specs["lensing"]
+        return Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
+                      None, self.SS.ells, None, None, None, params,
+                      ClTT_batched_dot=Cls_dot[0], ClTE_batched_dot=Cls_dot[1], ClEE_batched_dot=Cls_dot[2],
+                      Clpp_batched_dot=Cls_dot[3] if lensed else None, ClBB_batched_dot=Cls_dot[4] if lensed else None)
 
     run_cosmology_abbr     = model_helpers.run_cosmology_abbr
     get_BG_pre_recomb      = model_helpers.get_BG_pre_recomb
