@@ -292,9 +292,12 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        tuple
-            (Cls, Cls_dot): Cls = (TT, TE, EE), plus (Clpp, BB) if specs["lensing"], 
-            each of shape (n_cosmologies, n_l); Cls_dot the same with a leading direction axis
+        Output
+            Cls and parameters with a leading batch axis, as in run_parallel_cosmologies
+            (Pk, Pk_nl, k, BG and PT are None), and Cls derivatives along params_dots in
+            ClTT_batched_dot, ClTE_batched_dot, ClEE_batched_dot, plus Clpp_batched_dot 
+            and ClBB_batched_dot if specs["lensing"], each of shape 
+            (n_directions, n_cosmologies, n_l).
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
@@ -307,7 +310,13 @@ class Model(eqx.Module):
         Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)        
         # remove any padding that may have been added to fill the GPU
-        return tuple(c[:num_cosmologies] for c in Cls), tuple(d[:, :num_cosmologies] for d in Cls_dot)
+        Cls, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], (Cls, params))
+        Cls_dot = tuple(d[:, :num_cosmologies] for d in Cls_dot)
+        lensed = self.specs["lensing"]
+        return Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
+                      None, self.SS.ells, None, None, None, params,
+                      ClTT_batched_dot=Cls_dot[0], ClTE_batched_dot=Cls_dot[1], ClEE_batched_dot=Cls_dot[2],
+                      Clpp_batched_dot=Cls_dot[3] if lensed else None, ClBB_batched_dot=Cls_dot[4] if lensed else None)
 
     run_cosmology_abbr     = model_helpers.run_cosmology_abbr
     get_BG_pre_recomb      = model_helpers.get_BG_pre_recomb
@@ -338,12 +347,12 @@ class Output(eqx.Module):
         Lensing potential power spectrum.  None if specs["lensing"]=False.
     ClBB : jnp.array or None
         Lensed B-mode power spectrum (induced from scalar perturbations).  None if specs["lensing"]=False.
-    Pk : jnp.array
-        Linear matter power spectrum at z=0
+    Pk : jnp.array or None
+        Linear matter power spectrum at z=0.  None from Model.run_parallel_cosmologies_jvp.
     l : jnp.array
         Multipoles l at which ClTT/ClTE/ClEE are output
-    k : jnp.array
-        Wavenumbers k at with Pk is output
+    k : jnp.array or None
+        Wavenumbers k at with Pk is output.  None from Model.run_parallel_cosmologies_jvp.
     BG  : background.Background
         Background object containing functions like Hubble, recombination history, etc
     PT : perturbations.PerturbationTable
@@ -353,7 +362,12 @@ class Output(eqx.Module):
     Pk_nl : jnp.array or None
         HALOFIT non-linear matter power spectrum at z=0 on the same k-grid,
         or None if the model was built without ``nonlinear="halofit"``
-    
+    ClTT_batched_dot, ClTE_batched_dot, ClEE_batched_dot, Clpp_batched_dot, ClBB_batched_dot : jnp.array or None
+        Forward-mode derivatives of the Cls along the directions given to
+        Model.run_parallel_cosmologies_jvp, of shape (n_directions, n_cosmologies, n_l);
+        Clpp_batched_dot and ClBB_batched_dot are None if specs["lensing"]=False.  Only 
+        Model.run_parallel_cosmologies_jvp fills these fields.
+
     """
 
     # Power spectra
@@ -371,3 +385,10 @@ class Output(eqx.Module):
     params : dict
 
     Pk_nl : jnp.array = None
+
+    # Tangents, only filled by Model.run_parallel_cosmologies_jvp
+    ClTT_batched_dot : jnp.array = None
+    ClTE_batched_dot : jnp.array = None
+    ClEE_batched_dot : jnp.array = None
+    Clpp_batched_dot : jnp.array = None
+    ClBB_batched_dot : jnp.array = None
