@@ -92,7 +92,18 @@ class Output(eqx.Module):
     Pk_nl : jnp.array or None
         HALOFIT non-linear matter power spectrum at z=0 on the same k-grid,
         or None if the model was built without ``nonlinear="halofit"``
-    
+    z_bao : tuple
+        Redshifts of D_M and D_H, as given to the Model (``z_bao=...``); the DESI DR2
+        effective redshifts by default.
+
+        Note: These redshifts are static fields, set at compile time by specs. They are
+        not intended to change for a given BAO likelihood function. 
+    D_M : jnp.array
+        Comoving angular-diameter distance at z_bao (Mpc, flat universe)
+    D_H : jnp.array
+        Hubble distance c / H(z) at z_bao (Mpc)
+    rs_d : jnp.array
+        Sound horizon at baryon drag (Mpc)
     """
 
     # Power spectra
@@ -110,3 +121,8 @@ class Output(eqx.Module):
     params : dict
 
     Pk_nl : jnp.array = None
+
+    z_bao : tuple = eqx.field(static=True, default=())
+    D_M  : jnp.array = None
+    D_H  : jnp.array = None
+    rs_d : jnp.array = None

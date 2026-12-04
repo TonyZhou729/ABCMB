@@ -21,6 +21,10 @@ def load_specs(input_specs):
     specs["l_max"]     = input_specs.get("l_max", 2500)
     specs["lensing"]   = input_specs.get("lensing", False)
     specs["k_max"] = input_specs.get("k_max", 0.5)
+    # Redshifts to compute the BAO distances D_M and D_H (Output.z_bao, D_M, D_H; Mpc). 
+    # These and the sound horizon at baryon drag (Output.rs_d) are always computed.
+    # Default: the DESI DR2 effective redshifts (BGS, LRG1, LRG2, LRG3+ELG1, ELG2, QSO, Lya).
+    specs["z_bao"] = tuple(float(z) for z in input_specs.get("z_bao", (0.295, 0.510, 0.706, 0.934, 1.321, 1.484, 2.330)))
 
     ### NON-LINEAR MATTER POWER SPECTRUM ###
     # "" for linear only, "halofit" to apply HALOFIT (abcmb.external.halofit) to the

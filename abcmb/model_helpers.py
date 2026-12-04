@@ -134,14 +134,45 @@ def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_
         Clpp = None
         ClBB = None
 
+    # BAO distances at specs["z_bao"] and the sound horizon at baryon drag
+    D_M, D_H, rs_d = self.bao_distances(BG, params)
+
     # Package
     output = Output(
         Cls[0], Cls[1], Cls[2], Clpp, ClBB, Pk,
         l, k, BG, PT, params,
-        Pk_nl=Pk_nl
+        Pk_nl=Pk_nl,
+        z_bao=self.specs["z_bao"], D_M=D_M, D_H=D_H, rs_d=rs_d,
     )
 
     return output
+
+
+def bao_distances(self, BG, params : dict):
+    """
+    BAO distances at the redshifts specs["z_bao"], and the sound horizon at baryon drag.
+
+    In a flat universe, D_M = tau0 - tau(z), and D_H = c / H = 1 / ((1 + z) aH), with aH
+    the conformal Hubble rate in 1/Mpc (c = 1).
+
+    Parameters:
+    -----------
+    BG : background.Background
+        Background of one cosmology
+    params : dict
+        Cosmological parameters
+
+    Returns:
+    --------
+    tuple
+        (D_M, D_H, rs_d): D_M and D_H of shape (len(z_bao),), rs_d a scalar; all in Mpc
+    """
+    z_bao = jnp.asarray(self.specs["z_bao"])
+    lna_bao = -jnp.log1p(z_bao)
+    D_M = BG.tau0 - jax.vmap(BG.tau)(lna_bao)
+    D_H = 1.0 / ((1.0 + z_bao) * jax.vmap(BG.aH, in_axes=(0, None))(lna_bao, params))
+    rs_d = BG.rs_d(params)
+    return D_M, D_H, rs_d
 
 
 @eqx.filter_jit
@@ -545,9 +576,9 @@ def _get_BG_vmapped(self, params, pre_BG, recomb_output):
 
 
 @eqx.filter_jit
-def _spectra_vmapped(self, PT, BG, params):
+def _obs_vmapped(self, PT, BG, params):
     """
-    Cls vmapped over the leading axis of params.
+    Cls, P(k) and BAO distances vmapped over the leading axis of params.
 
     Parameters:
     -----------
@@ -561,8 +592,9 @@ def _spectra_vmapped(self, PT, BG, params):
 
     Returns:
     --------
-    array like
-        Grid of (Cls, Pk, Pk_nl)
+    tuple
+        (Cls, Pk, Pk_nl, BAO), each with a leading batch axis.  BAO = (D_M, D_H, rs_d)
+        as from bao_distances.
     """
     k = self.SS.k_axis_Pk_output
     Cls = jax.vmap(self.SS.get_Cl)(PT, BG, params)
@@ -570,13 +602,14 @@ def _spectra_vmapped(self, PT, BG, params):
     Pk_nl = None
     if self.SS.nonlinear == 'halofit':
         Pk_nl = jax.vmap(self.SS.Pk_nonlinear, in_axes=(None, None, 0, 0, 0))(k, 0., PT, BG, params)
-    return Cls, Pk, Pk_nl
+    BAO = jax.vmap(self.bao_distances)(BG, params)
+    return Cls, Pk, Pk_nl, BAO
 
 
 @eqx.filter_jit
-def _cls_vmapped(self, PT, BG, params):
+def _obs_vmapped_jvp(self, PT, BG, params):
     """
-    Cls vmapped over the leading axis of params.
+    Cls and BAO distances vmapped over the leading axis of params.
 
     Parameters:
     -----------
@@ -587,7 +620,10 @@ def _cls_vmapped(self, PT, BG, params):
     Returns:
     --------
     tuple
-        (ClTT, ClTE, ClEE), plus (Clpp, ClBB) if specs["lensing"]
+        (ClTT, ClTE, ClEE), plus (Clpp, ClBB) if specs["lensing"], then (D_M, D_H, rs_d)
+        as from bao_distances
     """
     Cls = jax.vmap(self.SS.get_Cl)(PT, BG, params)
-    return Cls if self.specs["lensing"] else Cls[:3]
+    Cls = Cls if self.specs["lensing"] else Cls[:3]
+    BAO = jax.vmap(self.bao_distances)(BG, params)
+    return tuple(Cls) + tuple(BAO)
