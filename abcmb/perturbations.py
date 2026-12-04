@@ -708,7 +708,7 @@ class PerturbationEvolver(eqx.Module):
 
         ### END OF DIFFRAX INTEGRATION ###
 
-        return sol.ys
+        return check_structure(sol.ys, sol.solver_state) if fixediter else sol.ys
 
     def make_output_table(self, lna, modes, args, k=None):
         """
