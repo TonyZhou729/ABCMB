@@ -8,12 +8,14 @@ import diffrax
 import jax
 
 import os
+import warnings
 file_dir = os.path.dirname(__file__)
 
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
-from .utils.deprecation import deprecated
+from .utils.deprecation import deprecated, _REGISTRY
 from .utils.batching import stack_batch, jvp_stage, jvp_stage_chunked
+from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
 from linx.nuclear import NuclearRates
@@ -188,11 +190,11 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Bundle of CMB power spectra (ClTT, ClTE, ClEE) and their
             multipole grid l, linear matter power spectrum Pk (and the
             non-linear Pk_nl when ``nonlinear="halofit"``) and its k-grid,
-            the Background and PerturbationTable objects, and the
+            the Background and utils.tables.PerturbationTable objects, and the
             full parameter dict including derived keys.
         """
         full_params = self.add_derived_parameters(params)
@@ -212,11 +214,11 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Bundle of CMB power spectra (ClTT, ClTE, ClEE) and their
             multipole grid l, linear matter power spectrum Pk (and the
             non-linear Pk_nl when ``nonlinear="halofit"``) and its k-grid,
-            the Background and PerturbationTable objects, and the
+            the Background and utils.tables.PerturbationTable objects, and the
             full parameter dict including derived keys.
         """
         full_params = self.add_derived_parameters(params)
@@ -243,7 +245,7 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Spectra and parameters with a leading batch axis; BG and PT are None
 
         """
@@ -256,7 +258,7 @@ class Model(eqx.Module):
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
         Cls, Pk, Pk_nl, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._spectra_vmapped(PT, BG, params) + (params,))
         lensed = self.specs["lensing"]
-        return Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
+        return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
                       Pk, self.SS.ells, self.SS.k_axis_Pk_output, None, None, params, Pk_nl=Pk_nl)
 
     def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
@@ -322,52 +324,13 @@ class Model(eqx.Module):
     _spectra_vmapped           = model_helpers._spectra_vmapped
     _cls_vmapped               = model_helpers._cls_vmapped
 
-class Output(eqx.Module):
-    """
-    Object containing final and intermediate results from one cosmological simulation.
 
-    Attributes:
-    -----------
-    ClTT : jnp.array
-        Temperature-temperature power spectrum
-    ClTE : jnp.array
-        Temperature-polarization power spectrum
-    ClEE : jnp.array
-        Polarization-polarization power spectrum
-    Clpp : jnp.array or None
-        Lensing potential power spectrum.  None if specs["lensing"]=False.
-    ClBB : jnp.array or None
-        Lensed B-mode power spectrum (induced from scalar perturbations).  None if specs["lensing"]=False.
-    Pk : jnp.array
-        Linear matter power spectrum at z=0
-    l : jnp.array
-        Multipoles l at which ClTT/ClTE/ClEE are output
-    k : jnp.array
-        Wavenumbers k at with Pk is output
-    BG  : background.Background
-        Background object containing functions like Hubble, recombination history, etc
-    PT : perturbations.PerturbationTable
-        Perturbation table including perturbations for all fluids
-    params : dict
-        Complete parameter dictionary including derived parameters
-    Pk_nl : jnp.array or None
-        HALOFIT non-linear matter power spectrum at z=0 on the same k-grid,
-        or None if the model was built without ``nonlinear="halofit"``
-    
-    """
+# Output has moved to abcmb.utils.tables; abcmb.main.Output still works, with a warning.
+_REGISTRY.append(("abcmb.main.Output", "1.2.0"))
 
-    # Power spectra
-    ClTT : jnp.array
-    ClTE : jnp.array
-    ClEE : jnp.array
-    Clpp : jnp.array
-    ClBB : jnp.array
-    Pk   : jnp.array
-
-    l  : jnp.array
-    k  : jnp.array
-    BG : background.Background
-    PT : perturbations.PerturbationTable
-    params : dict
-
-    Pk_nl : jnp.array = None
+def __getattr__(name):
+    if name == "Output":
+        warnings.warn("abcmb.main.Output is deprecated since ABCMB 1.0.0 and will be removed in 1.2.0. "
+                      "Use abcmb.utils.tables.Output instead.", FutureWarning, stacklevel=2)
+        return tables.Output
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

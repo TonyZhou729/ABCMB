@@ -5,6 +5,7 @@ file_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(file_dir + '/../')
 
 import abcmb.main  # importing the module registers its @deprecated functions
+import abcmb.perturbations
 import abcmb.constants  # deprecated modules register when imported
 import abcmb.ABCMBTools
 import abcmb.linx

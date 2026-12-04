@@ -15,3 +15,4 @@ Detailed API documentation
    abcmb.utils.constants
    abcmb.utils.interpolators
    abcmb.utils.quadrature
+   abcmb.utils.tables

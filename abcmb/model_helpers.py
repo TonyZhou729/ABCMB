@@ -9,6 +9,7 @@ from .utils import constants as cnst
 from .utils.interpolators import bilinear_interp
 from .utils.type_helpers import _to_float
 from .utils.batching import jvp_stage
+from .utils.tables import Output
 from .background import BackgroundPreRecomb, Background, ReionizationModelFromZ, ReionizationModelFromTau
 from linx import const as linxconst
 from linx import thermo as linxThermo
@@ -28,7 +29,7 @@ def run_cosmology_abbr(self, params : dict):
 
     Returns:
     --------
-    Output
+    utils.tables.Output
         CMB power spectra and friends.
     """
     # Cast int/bool params to float64 before entering any
@@ -107,11 +108,8 @@ def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_
 
     Returns:
     --------
-    Output
+    utils.tables.Output
     """
-    # deferred: abcmb.main imports this module
-    from .main import Output
-
     # Compute background and linear perturbations
     PT, BG = self.get_PTBG(params, pre_BG, recomb_output)
 
@@ -166,7 +164,7 @@ def get_PTBG(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_output)
     Returns:
     --------
     tuple
-        (PerturbationTable, Background)
+        (utils.tables.PerturbationTable, Background)
     """
     BG = self.get_BG(params, pre_BG, recomb_output)
     PT = self.PE.full_evolution((BG, params))
@@ -553,6 +551,10 @@ def _spectra_vmapped(self, PT, BG, params):
 
     Parameters:
     -----------
+    PT : utils.tables.PerturbationTable
+        Perturbation tables with a leading batch axis
+    BG : background.Background
+        Backgrounds with a leading batch axis
     params : dict
         Cosmological parameters, one dict per cosmology.  dict arrays carry
         leading batch axis
@@ -578,7 +580,7 @@ def _cls_vmapped(self, PT, BG, params):
 
     Parameters:
     -----------
-    PT, BG, params :
+    PT, BG, params : utils.tables.PerturbationTable, background.Background, dict
         Perturbation tables, backgrounds and cosmological parameters with a leading
         batch axis
 

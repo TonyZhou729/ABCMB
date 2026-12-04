@@ -237,7 +237,7 @@ class Fluid(eqx.Module):
 
     def output_perturbations(self, lna, modes, args):
         """
-        Return named perturbation arrays for storage in PerturbationTable.
+        Return named perturbation arrays for storage in utils.tables.PerturbationTable.
 
         Each concrete species overrides this to select the physically
         meaningful subset of its modes. Species with no perturbations
