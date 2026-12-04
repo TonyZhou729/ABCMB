@@ -11,6 +11,7 @@ from hyrex import recomb_functions
 from hyrex.hyrex import RecombInputs
 from .utils import interpolators
 from .utils import constants as cnst
+from .utils.deprecation import deprecated
 
 import os
 file_dir = os.path.dirname(__file__)
@@ -561,6 +562,7 @@ class Background(BackgroundPreRecomb):
     tau_c : Compute Thomson scattering time (units: Mpc)
     expmkappa : Compute exp(-kappa) (units: dimensionless)
     visibility : Compute visibility function (units: Mpc^{-1})
+    lna_d : Compute ln a at baryon decoupling (units: dimensionless)
     z_d : Compute baryon decoupling redshift (units: dimensionless)
     rs_d : Compute sound horizon at decoupling (units: Mpc)
     """
@@ -920,6 +922,7 @@ class Background(BackgroundPreRecomb):
     ### tools for computing decoupling time ###
     ###########################################
 
+    @deprecated("1.0.0", "1.2.0", "Background.lna_d or Background.z_d")
     def find_z_at_kappad_equals_one(self, z, kappa_d):
         """
         Find redshift where baryon optical depth equals unity.
@@ -947,6 +950,7 @@ class Background(BackgroundPreRecomb):
         z_d = jnp.interp(1.0, kappa_d_sorted, z_sorted)
         return z_d
 
+    @deprecated("1.0.0", "1.2.0", "Background.rs_d")
     def interp_rs_at_z(self, z_bg, r_s, z_d):
         """
         Interpolate sound horizon at decoupling redshift.
@@ -970,6 +974,22 @@ class Background(BackgroundPreRecomb):
         rs_sorted = r_s[idx]
         return jnp.interp(z_d, z_sorted, rs_sorted)
 
+    def _dkappa_d_dlna(self, lna, params):
+        """
+        Slope of the baryon drag optical depth, dκ_d/d(ln a) = -1/(τc × aH × R).
+
+        The integrand of _tabulate_kappa_d, and the exact slope for its Hermite interpolation.
+        """
+        return -1./self.tau_c(lna, params)/self.aH(lna, params)/self.R_ratio_lna(lna, params)
+
+    def _drs_dlna(self, lna, params):
+        """
+        Slope of the sound horizon, drs/d(ln a) = cs/aH with cs = 1/√(3(1+R)).
+
+        The integrand of _tabulate_rs, and the exact slope for its Hermite interpolation.
+        """
+        return 1./jnp.sqrt(3*(1+self.R_ratio_lna(lna, params))) / (self.aH(lna, params))
+
     def _tabulate_kappa_d(self, params):
         """
         Tabulate baryon optical depth.
@@ -987,7 +1007,7 @@ class Background(BackgroundPreRecomb):
         array
             Tabulated baryon optical depth values (units: dimensionless)
         """
-        integrand = lambda lna, y, args: jnp.float64(-1./self.tau_c(lna, params)/self.aH(lna, params)/(self.R_ratio_lna(lna, params)))
+        integrand = lambda lna, y, args: self._dkappa_d_dlna(lna, params)
         term = ODETerm(integrand)
         stepsize_controller = PIDController(pcoeff=0.4, icoeff=0.3, dcoeff=0, rtol=1.e-6, atol=1.e-6) # need better accuracy for DESI
         adjoint=self.adjoint()
@@ -1027,7 +1047,7 @@ class Background(BackgroundPreRecomb):
         # initial condition assuming cs**2 = 1/3 at early times
         rs0 = 1./jnp.sqrt(3) / (self.aH( self.lna_tau_tab[0], params ))
 
-        integrand = lambda lna, y, args: 1./jnp.sqrt(3*(1+self.R_ratio_lna(lna, params))) / (self.aH(lna, params))
+        integrand = lambda lna, y, args: self._drs_dlna(lna, params)
         term = ODETerm(integrand)
         stepsize_controller = PIDController(pcoeff=0.4, icoeff=0.3, dcoeff=0, rtol=1.e-6, atol=1.e-6) # need better accuracy for DESI
         adjoint=self.adjoint()
@@ -1047,12 +1067,46 @@ class Background(BackgroundPreRecomb):
         result = solution.ys
         return result
 
+    def lna_d(self, params):
+        """
+        Compute ln a at baryon decoupling, where the baryon drag optical depth κ_d = 1.
+
+        κ_d is interpolated with cubic Hermite polynomials using its exact slope
+        (_dkappa_d_dlna), so ln a_d and its derivatives vary smoothly with the
+        parameters; linear interpolation gives their derivatives a jump each time
+        ln a_d crosses a grid node.  The root is found with a few Newton steps,
+        starting from the linearly interpolated guess, which is already in the
+        right grid cell.
+
+        Parameters:
+        -----------
+        params : dict
+            Cosmological parameters
+
+        Returns:
+        --------
+        float
+            ln a at baryon decoupling (units: dimensionless)
+        """
+        kappa_d_tab = self._tabulate_kappa_d(params)
+        dkappa_d_tab = vmap(self._dkappa_d_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
+        kappa_d = lambda lna: interpolators.fast_interp_hermite(lna, self.lna_tau_tab[0], self.lna_tau_tab[-1],
+                                                                kappa_d_tab, dkappa_d_tab)
+
+        # κ_d falls with ln a, so reverse both arrays for jnp.interp
+        lna_d = jnp.interp(1.0, kappa_d_tab[::-1], self.lna_tau_tab[::-1])
+        # Fixed Newton iterations (3 steps seems more than enough) to narrow in on the right value.
+        # Might as well use the derivative function when we have it. 
+        for i in range(3):
+            lna_d = lna_d - (kappa_d(lna_d) - 1.) / self._dkappa_d_dlna(lna_d, params)
+        return lna_d
+
     def z_d(self, params):
         """
         Compute baryon decoupling redshift.
 
         Finds redshift where κ_d = 1 as estimate of when baryons
-        decouple from photons.
+        decouple from photons (see lna_d).
 
         Parameters:
         -----------
@@ -1064,13 +1118,15 @@ class Background(BackgroundPreRecomb):
         float
             Decoupling redshift (units: dimensionless)
         """
-        return self.find_z_at_kappad_equals_one(1/jnp.exp(self.lna_tau_tab) - 1, self._tabulate_kappa_d(params))
+        return jnp.expm1(-self.lna_d(params))
 
     def rs_d(self, params):
         """
         Compute sound horizon at decoupling.
 
-        Finds value of sound horizon at baryon decoupling redshift z_d.
+        Interpolates the tabulated sound horizon at ln a_d with cubic Hermite
+        polynomials using its exact slope (_drs_dlna), so that r_d and its
+        derivatives vary smoothly with the parameters.
 
         Parameters:
         -----------
@@ -1082,7 +1138,10 @@ class Background(BackgroundPreRecomb):
         float
             Sound horizon at decoupling (units: Mpc)
         """
-        return self.interp_rs_at_z(1/jnp.exp(self.lna_tau_tab) - 1, self._tabulate_rs(params), self.z_d(params))
+        rs_tab = self._tabulate_rs(params)
+        drs_tab = vmap(self._drs_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
+        return interpolators.fast_interp_hermite(self.lna_d(params), self.lna_tau_tab[0], self.lna_tau_tab[-1],
+                                                 rs_tab, drs_tab)
 
 
 class ReionizationModel(eqx.Module):
