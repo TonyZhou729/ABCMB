@@ -257,7 +257,7 @@ class Model(eqx.Module):
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
-        Cls, Pk, Pk_nl, BAO, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._spectra_vmapped(PT, BG, params) + (params,))
+        Cls, Pk, Pk_nl, BAO, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._obs_vmapped(PT, BG, params) + (params,))
         D_M, D_H, rs_d = BAO
         lensed = self.specs["lensing"]
         return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
@@ -313,7 +313,7 @@ class Model(eqx.Module):
 
         # need additional chunking for memory management through e.g. spectra
         chunk = None if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)
-        obs, obs_dot = jvp_stage_chunked(self._observables_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
+        obs, obs_dot = jvp_stage_chunked(self._obs_vmapped_jvp, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)
         # remove any padding that may have been added to fill the GPU
         return tuple(o[:num_cosmologies] for o in obs), tuple(d[:, :num_cosmologies] for d in obs_dot)
@@ -329,8 +329,8 @@ class Model(eqx.Module):
     get_BG_batched             = model_helpers.get_BG_batched
     _get_BG_pre_recomb_vmapped = model_helpers._get_BG_pre_recomb_vmapped
     _get_BG_vmapped            = model_helpers._get_BG_vmapped
-    _spectra_vmapped           = model_helpers._spectra_vmapped
-    _observables_vmapped       = model_helpers._observables_vmapped
+    _obs_vmapped               = model_helpers._obs_vmapped
+    _obs_vmapped_jvp           = model_helpers._obs_vmapped_jvp
 
 
 # Output has moved to abcmb.utils.tables; abcmb.main.Output still works, with a warning.

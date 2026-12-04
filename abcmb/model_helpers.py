@@ -576,7 +576,7 @@ def _get_BG_vmapped(self, params, pre_BG, recomb_output):
 
 
 @eqx.filter_jit
-def _spectra_vmapped(self, PT, BG, params):
+def _obs_vmapped(self, PT, BG, params):
     """
     Cls, P(k) and BAO distances vmapped over the leading axis of params.
 
@@ -607,7 +607,7 @@ def _spectra_vmapped(self, PT, BG, params):
 
 
 @eqx.filter_jit
-def _observables_vmapped(self, PT, BG, params):
+def _obs_vmapped_jvp(self, PT, BG, params):
     """
     Cls and BAO distances vmapped over the leading axis of params.
 
