@@ -7,9 +7,11 @@ import equinox as eqx
 
 from .utils import constants as cnst
 from .utils import quadrature
-from .utils.tables import PerturbationTable
+from .utils import tables
+from .utils.deprecation import _REGISTRY
 
 import os
+import warnings
 file_dir = os.path.dirname(__file__)
 jax.config.update("jax_enable_x64", True)
 
@@ -95,7 +97,7 @@ class PerturbationEvolver(eqx.Module):
 
         Returns:
         --------
-        PerturbationTable
+        utils.tables.PerturbationTable
             Interpolatable table of perturbation evolution
 
         Notes:
@@ -140,7 +142,7 @@ class PerturbationEvolver(eqx.Module):
 
         Returns:
         --------
-        PerturbationTable
+        utils.tables.PerturbationTable
             Interpolatable table of perturbation evolution, with a leading 
             batch axis on every field.
 
@@ -202,7 +204,7 @@ class PerturbationEvolver(eqx.Module):
 
         Returns:
         --------
-        array of PerturbationTable
+        array of utils.tables.PerturbationTable
             Organized perturbation data for interpolation for k chunk
         """
         return vmap(lambda l, m, a: self.make_output_table(l, m, a, k=k))(lna, modes.transpose(1, 3, 2, 0), args)
@@ -615,7 +617,7 @@ class PerturbationEvolver(eqx.Module):
 
         Returns:
         --------
-        PerturbationTable
+        utils.tables.PerturbationTable
             Organized perturbation data for interpolation
 
         """
@@ -688,7 +690,7 @@ class PerturbationEvolver(eqx.Module):
         metric_alpha_prime = metric_eta/aH - 2.*metric_alpha \
                            - 12.*jnp.pi*cnst.G*a**2/aH * sum_rho_plus_P_sigma / cnst.c_Mpc_over_s**2 / karr**2
 
-        return PerturbationTable(
+        return tables.PerturbationTable(
             k,
             lna,
             delta_m,
@@ -701,3 +703,16 @@ class PerturbationEvolver(eqx.Module):
             metric_alpha_prime,
             species_perturbations,
         )
+
+
+# PerturbationTable has moved to abcmb.utils.tables; abcmb.perturbations.PerturbationTable still works,
+# with a warning.
+_REGISTRY.append(("abcmb.perturbations.PerturbationTable", "1.2.0"))
+
+def __getattr__(name):
+    if name == "PerturbationTable":
+        warnings.warn("abcmb.perturbations.PerturbationTable is deprecated since ABCMB 1.0.0 and will be "
+                      "removed in 1.2.0. Use abcmb.utils.tables.PerturbationTable instead.",
+                      FutureWarning, stacklevel=2)
+        return tables.PerturbationTable
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -8,13 +8,14 @@ import diffrax
 import jax
 
 import os
+import warnings
 file_dir = os.path.dirname(__file__)
 
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
-from .utils.deprecation import deprecated
+from .utils.deprecation import deprecated, _REGISTRY
 from .utils.batching import stack_batch, jvp_stage, jvp_stage_chunked
-from .utils.tables import Output
+from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
 from linx.nuclear import NuclearRates
@@ -189,11 +190,11 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Bundle of CMB power spectra (ClTT, ClTE, ClEE) and their
             multipole grid l, linear matter power spectrum Pk (and the
             non-linear Pk_nl when ``nonlinear="halofit"``) and its k-grid,
-            the Background and PerturbationTable objects, and the
+            the Background and utils.tables.PerturbationTable objects, and the
             full parameter dict including derived keys.
         """
         full_params = self.add_derived_parameters(params)
@@ -213,11 +214,11 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Bundle of CMB power spectra (ClTT, ClTE, ClEE) and their
             multipole grid l, linear matter power spectrum Pk (and the
             non-linear Pk_nl when ``nonlinear="halofit"``) and its k-grid,
-            the Background and PerturbationTable objects, and the
+            the Background and utils.tables.PerturbationTable objects, and the
             full parameter dict including derived keys.
         """
         full_params = self.add_derived_parameters(params)
@@ -244,7 +245,7 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Spectra and parameters with a leading batch axis; BG and PT are None
 
         """
@@ -257,7 +258,7 @@ class Model(eqx.Module):
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
         Cls, Pk, Pk_nl, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._spectra_vmapped(PT, BG, params) + (params,))
         lensed = self.specs["lensing"]
-        return Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
+        return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
                       Pk, self.SS.ells, self.SS.k_axis_Pk_output, None, None, params, Pk_nl=Pk_nl)
 
     def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
@@ -322,3 +323,14 @@ class Model(eqx.Module):
     _get_BG_vmapped            = model_helpers._get_BG_vmapped
     _spectra_vmapped           = model_helpers._spectra_vmapped
     _cls_vmapped               = model_helpers._cls_vmapped
+
+
+# Output has moved to abcmb.utils.tables; abcmb.main.Output still works, with a warning.
+_REGISTRY.append(("abcmb.main.Output", "1.2.0"))
+
+def __getattr__(name):
+    if name == "Output":
+        warnings.warn("abcmb.main.Output is deprecated since ABCMB 1.0.0 and will be removed in 1.2.0. "
+                      "Use abcmb.utils.tables.Output instead.", FutureWarning, stacklevel=2)
+        return tables.Output
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

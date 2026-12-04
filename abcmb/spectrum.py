@@ -276,7 +276,7 @@ class SpectrumSolver(eqx.Module):
             Wavenumber (Mpc^{-1})
         z : float
             Redshift to evaluate.
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         params : dict
             Dictionary of input and derived parameters
@@ -314,7 +314,7 @@ class SpectrumSolver(eqx.Module):
             Wavenumber (Mpc^{-1})
         z : float
             Redshift to evaluate.
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         params : dict
             Dictionary of input and derived parameters
@@ -348,7 +348,7 @@ class SpectrumSolver(eqx.Module):
         -----------
         lna : float
             Logarithm of scale factor
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         params : dict
             Dictionary of input and derived parameters
@@ -376,7 +376,7 @@ class SpectrumSolver(eqx.Module):
             Wavenumber (Mpc^{-1})
         z : float
             Redshift to evaluate.
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         BG : background.Background
             Background cosmology module
@@ -427,7 +427,7 @@ class SpectrumSolver(eqx.Module):
             Wavenumber (Mpc^{-1})
         lna : float
             Scale factor
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         BG : background.Background
             Background cosmology module
@@ -473,7 +473,7 @@ class SpectrumSolver(eqx.Module):
         -----------
         ell : float or array
             Multipole
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         BG : background.Background
             Background cosmology module
@@ -529,7 +529,7 @@ class SpectrumSolver(eqx.Module):
             Unlensed temperature-E-mode cross spectrum
         ClEE_unlensed : array
             Unlensed E-mode polarization power spectrum
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         BG : background.Background
             Background cosmology module
@@ -804,7 +804,7 @@ class SpectrumSolver(eqx.Module):
 
         Parameters:
         -----------
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         BG : background.Background
             Background cosmology module
@@ -861,7 +861,7 @@ class SpectrumSolver(eqx.Module):
         -----------
         idx : int
             Index into bessel_l_tab for multipole ℓ
-        PT : perturbations.PerturbationTable
+        PT : utils.tables.PerturbationTable
             Perturbation evolution table
         BG : background.Background
             Background cosmology module
@@ -934,7 +934,7 @@ class SpectrumSolver(eqx.Module):
 
             Parameters:
             -----------
-            PT : perturbations.PerturbationTable
+            PT : utils.tables.PerturbationTable
                 Perturbation evolution table
             BG : background.Background
                 Background cosmology module
