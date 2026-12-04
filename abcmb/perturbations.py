@@ -6,6 +6,7 @@ import diffrax
 import equinox as eqx
 
 from .utils import constants as cnst
+from .utils.fixediter_kvaerno5 import FixedIterKvaerno5, check_structure, jacobian_structure
 from .utils import quadrature
 
 import os
@@ -40,12 +41,16 @@ class PerturbationEvolver(eqx.Module):
         A dictionary containing run options
     adjoint : diffrax.adjoint
         Adjoint mode for diffrax solves.  Default is ForwardMode.
+    jac_structure : tuple or None
+        Jacobian structure for PE_solver="fixediter_kvaerno5", set per call by
+        probe_structure.  None otherwise.
 
     Methods:
     --------
     evolution_one_k : Evolve perturbations for single k mode
     full_evolution : Evolve perturbations for multiple k modes
     full_evolution_batched : Evolve perturbations for multiple k modes, for multiple cosmologies
+    probe_structure : Make a copy of PE with the Jacobian structure of given cosmologies
     get_starting_time : Determine superhorizon initial condition start time
     get_rsa_switch : Determine Radiation streaming approximation switch time
     initial_conditions_one_k : Compute initial perturbation conditions
@@ -60,6 +65,7 @@ class PerturbationEvolver(eqx.Module):
     species_dict : dict
     k_axis_perturbations : jnp.array
     specs : dict
+    jac_structure : tuple
 
     adjoint : "diffrax.adjoint" = eqx.field(static=True)
 
@@ -76,6 +82,7 @@ class PerturbationEvolver(eqx.Module):
         self.k_axis_perturbations = k_axis_perturbations
         self.specs = specs
         self.adjoint = adjoint
+        self.jac_structure = None
 
     def full_evolution(self, args):
         """
@@ -148,6 +155,8 @@ class PerturbationEvolver(eqx.Module):
         Thanks to the anonymous reviewer of https://arxiv.org/abs/2602.15104 for
         this suggestion.
         """
+        if self.specs["PE_solver"] == "fixediter_kvaerno5":
+            self = self.probe_structure(args, batched=True)
         BG, params = args
         lna = vmap(self.lna_grid)(BG, params)
         k_axis = self.k_axis_perturbations
@@ -510,6 +519,83 @@ class PerturbationEvolver(eqx.Module):
         """
         return tuple(s for s in self.species_list if s.use_rsa)
 
+    @eqx.filter_jit
+    def jacobian_pattern(self, args, batched, n_k=12, n_lna=64, n_probe=2):
+        """
+        Sparsity pattern of the Jacobian of get_derivatives with respect to
+        the state; entry (i, j) of the output is True if dy_i'/dy_j != 0, 
+        i.e. equation i's right-hand side depends on variable j. Checks for
+        dependence at every input cosmology, n_k random wavenumbers, n_lna 
+        random lna values, n_probe random state vectors y, and before and 
+        after the RSA switch.
+
+        Parameters:
+        -----------
+        args : tuple
+            Background cosmology and cosmological parameters (BG, params),
+            with a leading batch axis if batched
+        batched : bool
+            Whether args holds a batch of cosmologies
+        n_k : int, optional
+            Number of wavenumbers at which to probe.  Defaults to 12
+        n_lna : int, optional
+            Number of integration times lna spanning each mode's integration
+            range at which to probe.  Defaults to 64.
+        n_probe : int, optional
+            Number of random state vectors y in J = partial f/partial y to probe.
+            Defaults to 2 (one is sufficient for fully linear solves).
+
+        Returns:
+        --------
+        array
+            Boolean (Ny, Ny) pattern
+        """
+        n = 1 + sum(int(s.num_equations) for s in self.species_list)
+        ks = jnp.geomspace(self.k_axis_perturbations[0], self.k_axis_perturbations[-1], n_k)
+        ys = jax.random.normal(jax.random.PRNGKey(0), (n_probe, n))
+        rsa = ((1.,), (-jnp.inf,)) if self.rsa_species() else ((),)   # RSA switch never / always on
+
+        def one(args):
+            def at_k(k):
+                lna_start = jnp.minimum(self.get_starting_time(k, args), -10.)   # as in evolution_one_k
+                def probe(acc, s):
+                    for r in rsa:
+                        jac = jax.jacfwd(lambda z: self.get_derivatives(lna_start * (1. - s), z, (k, *args, *r)))
+                        acc = jnp.logical_or(acc, (vmap(jac)(ys) != 0).any(0))
+                    return acc, None
+                return lax.scan(probe, jnp.zeros((n, n), bool), jnp.linspace(0., 1., n_lna))[0]
+            return vmap(at_k)(ks).any(0)
+
+        return vmap(one)(args).any(0) if batched else one(args)    
+
+    def probe_structure(self, args, batched):
+        """
+        Make a copy of this evolver whose solver (PE_solver="fixediter_kvaerno5") 
+        uses the Jacobian structure of the cosmologies in args.
+
+        Parameters:
+        -----------
+        args : tuple
+            Background cosmology and cosmological parameters (BG, params),
+            with a leading batch axis if batched
+        batched : bool
+            Whether args holds a batch of cosmologies
+
+        Returns:
+        --------
+        PerturbationEvolver
+
+        Notes:
+        ------
+        Requires concretized values, will not work under an outer jax.jit.
+        """
+        primal = jax.tree_util.tree_map(lambda x: lax.stop_gradient(x) if eqx.is_array(x) else x, args)
+        pattern = jax.core.concrete_or_error(
+            np.asarray, self.jacobian_pattern(primal, batched),
+            "fixediter_kvaerno5 finds its Jacobian structure from concrete cosmologies, so it does not run "
+            "under an outer jax.jit; use PE_solver='kvaerno5' there.")
+        return eqx.tree_at(lambda pe: pe.jac_structure, self, jacobian_structure(pattern), is_leaf=lambda x: x is None)
+
     def evolution_one_k(self, k, lna, args):
         """
         Evolve perturbations for single wavenumber mode.
@@ -546,7 +632,10 @@ class PerturbationEvolver(eqx.Module):
 
         # Settings for post-tight coupling
         term = diffrax.ODETerm(self.get_derivatives)
-        solver = diffrax.Kvaerno5()
+        fixediter = self.specs["PE_solver"] == "fixediter_kvaerno5"
+        if fixediter and self.jac_structure is None:
+            raise ValueError("fixediter_kvaerno5 needs a Jacobian structure: see probe_structure.")
+        solver = FixedIterKvaerno5(structure=self.jac_structure) if fixediter else diffrax.Kvaerno5()
 
         # Three tiers: small k, large k, and the lensing-only extension above
         # specs["k_limber_start"] (inf unless the k-grid was extended for the
@@ -578,7 +667,7 @@ class PerturbationEvolver(eqx.Module):
             lna_rsa = self.get_rsa_switch(k, args)
             stepsize_controller = diffrax.ClipStepSizeController(stepsize_controller, jump_ts=jnp.atleast_1d(lna_rsa))
             solver_args = (k, *args, lna_rsa)
-        saveat = diffrax.SaveAt(ts=lna)
+        saveat = diffrax.SaveAt(ts=lna, solver_state=fixediter) # need to save the state so we can double check our inverses were good
         adjoint=self.adjoint()
 
         sol = diffrax.diffeqsolve(

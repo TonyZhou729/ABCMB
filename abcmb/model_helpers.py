@@ -58,6 +58,21 @@ def run_cosmology_abbr(self, params : dict):
     # AD; convert to float to avoid.
     recomb_output = _to_float(recomb_output)
 
+    if specs["PE_solver"] == "fixediter_kvaerno5":
+        # we want to construct an explicit inverse for an arrowhead matrix
+        # so we need to find the parameters that are hubs connected to many
+        # other matrix elements.
+
+        # gradients should not run through this probe, and we need concrete
+        # values
+        primal = jax.tree_util.tree_map(lambda x: lax.stop_gradient(x) if eqx.is_array(x) else x,
+                                        (params, pre_BG, recomb_output))
+        # need our own concretized BG                                
+        BG = eqx.filter_jit(self.get_BG)(*primal)
+        # update self's PE to have the Jacobian structure filled in
+        self = eqx.tree_at(lambda m: m.PE, self, self.PE.probe_structure((BG, primal[0]), batched=False))
+
+
     return self.run_post_recomb(params, pre_BG, recomb_output)
 
 
