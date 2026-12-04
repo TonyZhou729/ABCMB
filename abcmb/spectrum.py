@@ -13,7 +13,7 @@ from .utils import interpolators
 from .utils import quadrature
 from .utils import bessel
 from .utils import constants as cnst
-from . import halofit
+from .external import halofit
 
 config.update("jax_enable_x64", True)
 

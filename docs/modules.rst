@@ -5,7 +5,7 @@ Detailed API documentation
    :maxdepth: 2
 
    abcmb.background
-   abcmb.halofit
+   abcmb.external.halofit
    abcmb.main
    abcmb.perturbations
    abcmb.species

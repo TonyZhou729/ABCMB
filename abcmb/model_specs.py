@@ -23,7 +23,7 @@ def load_specs(input_specs):
     specs["k_max"] = input_specs.get("k_max", 0.5)
 
     ### NON-LINEAR MATTER POWER SPECTRUM ###
-    # "" for linear only, "halofit" to apply HALOFIT (abcmb.halofit) to the
+    # "" for linear only, "halofit" to apply HALOFIT (abcmb.external.halofit) to the
     # P(k) output (Output.Pk_nl) and to the lensing potential.  HALOFIT's
     # sigma(R) integrals need P_lin(k) out to k ~ 100 Mpc^-1.
     # Rather than extrapolating, they run over the perturbation k-grid, so 
