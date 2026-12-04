@@ -1,9 +1,9 @@
 """
-Tests of abcmb.halofit (HALOFIT non-linear corrections).
+Tests of abcmb.external.halofit (HALOFIT non-linear corrections).
 
 The first tests are self-contained consistency checks of the module
 on an analytic (BBKS) linear spectrum.  The last one feeds CLASS's own linear
-spectrum through abcmb.halofit and compares with CLASS's HALOFIT output; it
+spectrum through abcmb.external.halofit and compares with CLASS's HALOFIT output; it
 is skipped if classy is not installed.
 """
 import os
@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from abcmb import halofit
+from abcmb.external import halofit
 
 
 def bbks_pk(k, A=9.e6, n_s=0.965, omega_m=0.143):
@@ -163,7 +163,7 @@ def test_halofit_high_redshift_bbks():
 @pytest.mark.parametrize("m_nu", [0., 0.2])
 def test_halofit_vs_class_same_input(m_nu):
     """
-    Feed CLASS's linear P(k, z) through abcmb.halofit and compare with CLASS's
+    Feed CLASS's linear P(k, z) through abcmb.external.halofit and compare with CLASS's
     own HALOFIT (Takahashi + Bird) output, which isolates the fitting-formula
     port from any difference between Boltzmann solvers.  The m_nu = 0.2 eV case
     (f_nu = 0.015) tests the Bird et al. massive-neutrino terms, which change

@@ -1,10 +1,10 @@
 Third-party license notice
 ==========================
 
-The HALOFIT implementation in abcmb/halofit.py is adapted from jax-cosmo
+The HALOFIT implementation in abcmb/external/halofit.py is adapted from jax-cosmo
 (https://github.com/DifferentiableUniverseInitiative/jax_cosmo, file
 jax_cosmo/power.py), which is distributed under the following license.  The
-modifications made for ABCMB are described at the top of abcmb/halofit.py and
+modifications made for ABCMB are described at the top of abcmb/external/halofit.py and
 are released under ABCMB's own MIT License (see LICENSE).
 
 MIT License
