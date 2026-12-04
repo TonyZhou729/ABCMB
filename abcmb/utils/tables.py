@@ -98,13 +98,12 @@ class Output(eqx.Module):
 
         Note: These redshifts are static fields, set at compile time by specs. They are
         not intended to change for a given BAO likelihood function. 
-    D_M : jnp.array or None
-        Comoving angular-diameter distance at z_bao (Mpc, flat universe).
-        None from run_parallel_cosmologies
-    D_H : jnp.array or None
-        Hubble distance c / H(z) at z_bao (Mpc). None from run_parallel_cosmologies
-    rs_d : jnp.array or None
-        Sound horizon at baryon drag (Mpc). None from run_parallel_cosmologies
+    D_M : jnp.array
+        Comoving angular-diameter distance at z_bao (Mpc, flat universe)
+    D_H : jnp.array
+        Hubble distance c / H(z) at z_bao (Mpc)
+    rs_d : jnp.array
+        Sound horizon at baryon drag (Mpc)
     """
 
     # Power spectra

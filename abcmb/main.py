@@ -63,12 +63,13 @@ class Model(eqx.Module):
     --------
     run_one_cosmology : Compute CMB angular and matter power spectra for one cosmology
     run_parallel_cosmologies : Compute the same spectra for several cosmologies at once (batched)
-    run_parallel_cosmologies_jvp : Compute batched TT, TE, and EE spectra, with forward-mode derivatives
+    run_parallel_cosmologies_jvp : Compute batched Cls and BAO distances, with forward-mode derivatives
     __call__ : Deprecated alias of run_one_cosmology, to be removed in 1.2.0
     add_derived_parameters : Compute derived parameters
     run_cosmology_abbr : Run the pipeline on parameters that already include derived keys
     get_BG_pre_recomb : Get pre-recombination background and HyRex inputs
     run_post_recomb : Run the post-recombination stage (background, perturbations, spectra)
+    bao_distances : Compute BAO distances D_M, D_H at specs["z_bao"] and the sound horizon r_d
     get_PTBG : Get perturbation table and background cosmology
     get_BG : Get background cosmology
     get_BG_batched : Get background cosmology for several cosmologies at once, optionally with tangents
@@ -246,7 +247,7 @@ class Model(eqx.Module):
         Returns:
         --------
         utils.tables.Output
-            Spectra and parameters with a leading batch axis; BG and PT are None
+            Spectra, BAO distances and parameters with a leading batch axis; BG and PT are None
 
         """
         num_cosmologies = len(params_list)
@@ -256,14 +257,16 @@ class Model(eqx.Module):
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
-        Cls, Pk, Pk_nl, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._spectra_vmapped(PT, BG, params) + (params,))
+        Cls, Pk, Pk_nl, BAO, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._spectra_vmapped(PT, BG, params) + (params,))
+        D_M, D_H, rs_d = BAO
         lensed = self.specs["lensing"]
         return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
-                      Pk, self.SS.ells, self.SS.k_axis_Pk_output, None, None, params, Pk_nl=Pk_nl)
+                      Pk, self.SS.ells, self.SS.k_axis_Pk_output, None, None, params, Pk_nl=Pk_nl,
+                      z_bao=self.specs["z_bao"], D_M=D_M, D_H=D_H, rs_d=rs_d)
 
     def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
         """
-        Batched Cls and their forward-mode derivatives along several directions.
+        Batched observables, and their forward-mode derivatives along several directions.
 
         Runs the stages of run_parallel_cosmologies one at a time under jax.jvp, with
         all directions pushed through each stage together, so the pipeline is solved
@@ -295,8 +298,12 @@ class Model(eqx.Module):
         Returns:
         --------
         tuple
-            (Cls, Cls_dot): Cls = (TT, TE, EE), plus (Clpp, BB) if specs["lensing"], 
-            each of shape (n_cosmologies, n_l); Cls_dot the same with a leading direction axis
+            (obs, obs_dot): obs = (TT, TE, EE), plus (Clpp, BB) if specs["lensing"], each of
+            shape (n_cosmologies, n_l), then (D_M, D_H, rs_d) of shapes (n_cosmologies, n_z_bao),
+            (n_cosmologies, n_z_bao) and (n_cosmologies,), in Mpc; obs_dot the same with a
+            leading direction axis.  The Cls are at the multipoles self.SS.ells, and D_M and
+            D_H at the redshifts self.specs["z_bao"], in that order (both fixed when the
+            Model is built)
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
@@ -306,10 +313,10 @@ class Model(eqx.Module):
 
         # need additional chunking for memory management through e.g. spectra
         chunk = None if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)
-        Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
-                                         chunk, shardfn, dir_shardfn)        
+        obs, obs_dot = jvp_stage_chunked(self._observables_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
+                                         chunk, shardfn, dir_shardfn)
         # remove any padding that may have been added to fill the GPU
-        return tuple(c[:num_cosmologies] for c in Cls), tuple(d[:, :num_cosmologies] for d in Cls_dot)
+        return tuple(o[:num_cosmologies] for o in obs), tuple(d[:, :num_cosmologies] for d in obs_dot)
 
     run_cosmology_abbr     = model_helpers.run_cosmology_abbr
     get_BG_pre_recomb      = model_helpers.get_BG_pre_recomb
@@ -317,12 +324,13 @@ class Model(eqx.Module):
     get_PTBG               = model_helpers.get_PTBG
     get_BG                 = model_helpers.get_BG
     add_derived_parameters = model_helpers.add_derived_parameters
+    bao_distances          = model_helpers.bao_distances
 
     get_BG_batched             = model_helpers.get_BG_batched
     _get_BG_pre_recomb_vmapped = model_helpers._get_BG_pre_recomb_vmapped
     _get_BG_vmapped            = model_helpers._get_BG_vmapped
     _spectra_vmapped           = model_helpers._spectra_vmapped
-    _cls_vmapped               = model_helpers._cls_vmapped
+    _observables_vmapped       = model_helpers._observables_vmapped
 
 
 # Output has moved to abcmb.utils.tables; abcmb.main.Output still works, with a warning.
