@@ -9,6 +9,7 @@ import abcmb.constants  # deprecated modules register when imported
 import abcmb.ABCMBTools
 import abcmb.linx
 import abcmb.hyrex
+import abcmb.halofit
 from abcmb.utils.deprecation import _REGISTRY, _parse
 from abcmb.version import __version__
 
