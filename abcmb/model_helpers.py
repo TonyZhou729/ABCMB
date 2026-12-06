@@ -488,8 +488,7 @@ def get_BG_batched(self, params_stack, params_dot=None, shardfn=None, dir_shardf
     dots = params_dot is not None
     pre_BG, pre_BG_dot = jvp_stage(self._get_BG_pre_recomb_vmapped, (params_stack,), (params_dot,) if dots else None)
     cpu_dev = jax.devices('cpu')[0]
-    hyrex_out = eqx.filter_jit(eqx.filter_vmap(self.RecModel))
-    recomb, recomb_dot = jvp_stage(lambda ri, p: hyrex_out((ri, p)), 
+    recomb, recomb_dot = jvp_stage(eqx.Partial(_recomb_vmapped, self.RecModel),
                                     jax.device_put((pre_BG.recomb_inputs, params_stack), cpu_dev),
                                     jax.device_put((pre_BG_dot.recomb_inputs, params_dot), cpu_dev) if dots else None)
     if shardfn is not None:
@@ -591,3 +590,24 @@ def _cls_vmapped(self, PT, BG, params):
     """
     Cls = jax.vmap(self.SS.get_Cl)(PT, BG, params)
     return Cls if self.specs["lensing"] else Cls[:3]
+
+@eqx.filter_jit
+def _recomb_vmapped(rec_model, recomb_inputs, params):
+    """
+    HyRex (rec_model) vmapped over the leading axis of recomb_inputs and params.
+
+    Parameters:
+    -----------
+    rec_model : hyrex.recomb_model
+        Recombination model
+    recomb_inputs : pytree
+        HyRex inputs from the pre-recombination background, with a leading batch axis
+    params : dict
+        Cosmological parameters, with a leading batch axis
+
+    Returns:
+    --------
+    tuple
+        HyRex output (xe, lna_xe, Tm, lna_Tm) with a leading batch axis
+    """
+    return eqx.filter_vmap(rec_model)((recomb_inputs, params))

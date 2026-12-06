@@ -8,6 +8,7 @@ import equinox as eqx
 from .utils import constants as cnst
 from .utils import quadrature
 from .utils import tables
+from .utils.batching import jvp_stage
 from .utils.deprecation import _REGISTRY
 
 import os
@@ -125,7 +126,7 @@ class PerturbationEvolver(eqx.Module):
         PT = self.make_output_table(lna, res, args)
         return PT
 
-    def full_evolution_batched(self, args, k_chunk_size=100):
+    def full_evolution_batched(self, args, k_chunk_size=100, args_dot=None):
         """
         Evolve perturbations for multiple wavenumber modes, for multiple cosmologies at once.
 
@@ -139,28 +140,52 @@ class PerturbationEvolver(eqx.Module):
             Background cosmology and cosmological parameters (BG, params)
         k_chunk_size : int, optional
             Number of wavenumbers per compiled kernel.  Defaults to 100.
+        args_dot : tuple or None, optional
+            Tangents of args with a leading direction axis, as in
+            utils.batching.jvp_stage, which runs each k chunk.  Defaults to None
+            (values only).
 
         Returns:
         --------
-        utils.tables.PerturbationTable
+        utils.tables.PerturbationTable, or tuple
             Interpolatable table of perturbation evolution, with a leading 
-            batch axis on every field.
+            batch axis on every field.  If args_dot is not None, (table, its
+            tangent with a leading direction axis).
 
         Notes:
         ------
         Thanks to the anonymous reviewer of https://arxiv.org/abs/2602.15104 for
         this suggestion.
         """
-        BG, params = args
-        lna = vmap(self.lna_grid)(BG, params)
+        lna, lna_dot = jvp_stage(self._lna_grid_vmapped, args, args_dot)
         k_axis = self.k_axis_perturbations
-        tables = []
-        for i in range(0, len(k_axis), k_chunk_size):
-            k = k_axis[i:i + k_chunk_size]
-            tables.append(self._table_chunk(k, lna, self._evolve_chunk(k, lna, args), args))
-        # Every field is pointwise in k (last axis) except lna, which is per cosmology.
-        PT = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=-1), *tables)
-        return eqx.tree_at(lambda t: t.lna, PT, tables[0].lna)
+        chunks = [jvp_stage(eqx.Partial(self._table_chunk, k_axis[i:i + k_chunk_size]), (lna, args),
+                            None if args_dot is None else (lna_dot, args_dot))
+                  for i in range(0, len(k_axis), k_chunk_size)]
+        # concatenate and then just rewrite lna since it's shared across all chunks
+        def concat(tables):
+            PT = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=-1), *tables)
+            return eqx.tree_at(lambda t: t.lna, PT, tables[0].lna)
+        PT = concat([c[0] for c in chunks])
+        return PT if args_dot is None else (PT, concat([c[1] for c in chunks]))
+
+    def _lna_grid_vmapped(self, BG, params):
+        """
+        Output lna grid of the perturbation evolution for a batch of cosmologies.
+
+        Parameters:
+        -----------
+        BG : background.Background
+            Background cosmology, with a leading batch axis
+        params : dict
+            Cosmological parameters, with a leading batch axis
+
+        Returns:
+        --------
+        jnp.array
+            lna_grid of each cosmology, shape (num_cosmologies, specs["n_lna_PE"])
+        """
+        return vmap(self.lna_grid)(BG, params)
         
     @eqx.filter_jit
     def _evolve_chunk(self, k, lna, args):
@@ -186,20 +211,17 @@ class PerturbationEvolver(eqx.Module):
         return vmap(per_k)(k)
 
     @eqx.filter_jit
-    def _table_chunk(self, k, lna, modes, args):
+    def _table_chunk(self, k, lna, args):
         """
-        Output table for the wavenumbers k from _evolve_chunk's modes, batched over cosmologies.
+        Output table for the wavenumbers k, batched over cosmologies.
         
         Parameters:
         -----------
-        k    : jnp.array
+        k     : jnp.array
             1D axis of wavenumbers k for one chunk (units: Mpc^{-1})
-        lna : array
+        lna   : array
             Logarithm of scale factor grid for output
-        modes : array
-            Saved perturbation states from _evolve_chunk for these wavenumbers,
-            shape (len(k), num_cosmologies, Nlna, Ny)
-        args : tuple
+        args  : tuple
             Background cosmology and cosmological parameters (BG, params)
 
         Returns:
@@ -207,6 +229,7 @@ class PerturbationEvolver(eqx.Module):
         array of utils.tables.PerturbationTable
             Organized perturbation data for interpolation for k chunk
         """
+        modes = self._evolve_chunk(k, lna, args)
         return vmap(lambda l, m, a: self.make_output_table(l, m, a, k=k))(lna, modes.transpose(1, 3, 2, 0), args)
 
     def get_starting_time(self, k, args):
