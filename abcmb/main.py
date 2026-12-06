@@ -243,7 +243,7 @@ class Model(eqx.Module):
             or none, nothing is split.  False keeps everything on one device.  Defaults
             to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
             are held as a full copy on every GPU rather than split across them: pass a number
-            of inputs that are multiple of the GPU count to avoid this.
+            of cosmologies that are multiple of the GPU count to avoid this.
 
         Returns:
         --------
@@ -257,7 +257,6 @@ class Model(eqx.Module):
         
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
-        # params may have been augmented by stack_batch, so trim x here to num_cosmologies
         Cls, Pk, Pk_nl = self._spectra_vmapped(PT, BG, params)        
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
         if jax.tree_util.tree_leaves(params)[0].shape[0] > num_cosmologies:
@@ -294,7 +293,7 @@ class Model(eqx.Module):
             or none, nothing is split.  False keeps everything on one device.  Defaults
             to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
             are held as a full copy on every GPU rather than split across them: pass a number
-            of inputs that are multiple of the GPU count to avoid this.
+            of cosmologies that are multiple of the GPU count to avoid this.
         spectra_chunk : int or None, optional
             Cosmologies per device in each call of the spectrum stage, which sets the
             memory peak.  Defaults to None (all at once).
@@ -306,7 +305,8 @@ class Model(eqx.Module):
             run_parallel_cosmologies (Pk, Pk_nl, k, and PT are None), and derivatives along 
             params_dots in BG_batched_dot, params_batched_dot, ClTT_batched_dot, 
             ClTE_batched_dot, ClEE_batched_dot, plus Clpp_batched_dot and ClBB_batched_dot if 
-            specs["lensing"], each of shape (n_directions, n_cosmologies, n_l).
+            specs["lensing"], each of shape (n_directions, n_cosmologies) (for BG, params) or
+            (n_directions, n_cosmologies, n_l) (for Cls).
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
