@@ -131,6 +131,9 @@ def load_specs(input_specs):
 
     ### Perturbation Evolver Diffrax Settings ###
     specs["max_steps_PE"]    = input_specs.get("max_steps_PE", 2048)
+    specs["PE_solver"]       = input_specs.get("PE_solver", "fixediter_kvaerno5")
+    if specs["PE_solver"] not in ("kvaerno5", "fixediter_kvaerno5"):
+        raise ValueError(f"PE_solver must be 'kvaerno5' or 'fixediter_kvaerno5', not {specs['PE_solver']!r}")
     # Step size controller
     specs["k_split_PE"]      = input_specs.get("k_split_PE", 0.01)
     specs["rtol_small_k_PE"] = input_specs.get("rtol_small_k_PE", 1.e-5)
