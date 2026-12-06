@@ -300,7 +300,7 @@ class Model(eqx.Module):
 
         Returns:
         --------
-        Output
+        utils.tables.Output
             Cls, background, and parameters with a leading batch axis, as in 
             run_parallel_cosmologies (Pk, Pk_nl, k, and PT are None), and derivatives along 
             params_dots in BG_batched_dot, params_batched_dot, ClTT_batched_dot, 
@@ -324,7 +324,7 @@ class Model(eqx.Module):
             Cls_dot, BG_dot, params_dot = jax.tree_util.tree_map(lambda x: x[:, :num_cosmologies],
                                                                  (Cls_dot, BG_dot, params_dot))
         lensed = self.specs["lensing"]
-        return Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
+        return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
                       None, self.SS.ells, None, BG, None, params,
                       ClTT_batched_dot=Cls_dot[0], ClTE_batched_dot=Cls_dot[1], ClEE_batched_dot=Cls_dot[2],
                       Clpp_batched_dot=Cls_dot[3] if lensed else None, ClBB_batched_dot=Cls_dot[4] if lensed else None,

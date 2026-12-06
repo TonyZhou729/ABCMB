@@ -85,7 +85,7 @@ class Output(eqx.Module):
         Wavenumbers k at with Pk is output.  None from Model.run_parallel_cosmologies_jvp.
     BG  : background.Background
         Background object containing functions like Hubble, recombination history, etc
-    PT : perturbations.PerturbationTable
+    PT : PerturbationTable
         Perturbation table including perturbations for all fluids
     params : dict
         Complete parameter dictionary including derived parameters
@@ -126,8 +126,8 @@ class Output(eqx.Module):
 
     l  : jnp.array
     k  : jnp.array
-    BG : background.Background
-    PT : perturbations.PerturbationTable
+    BG : Background
+    PT : PerturbationTable
     params : dict
 
     Pk_nl : jnp.array = None
@@ -138,5 +138,5 @@ class Output(eqx.Module):
     ClEE_batched_dot : jnp.array = None
     Clpp_batched_dot : jnp.array = None
     ClBB_batched_dot : jnp.array = None
-    BG_batched_dot : background.Background = None
+    BG_batched_dot : Background = None
     params_batched_dot : dict = None
