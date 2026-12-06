@@ -307,4 +307,5 @@ def phi_all(idx):
     limits = (xphi0_tab[0, idx], xphi0_tab[-1, idx], xphi1_tab[0, idx], xphi1_tab[-1, idx],
               xphi2_tab[0, idx], xphi2_tab[-1, idx])
     columns = (phi0_tab[:, idx], phi1_tab[:, idx], phi2_tab[:, idx])
+    # convert l to float before passing to _phi_all
     return l, lambda x: _phi_all(x, 1.*l, limits, columns)
