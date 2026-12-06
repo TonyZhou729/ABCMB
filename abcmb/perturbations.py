@@ -194,7 +194,7 @@ class PerturbationEvolver(eqx.Module):
         
         Parameters:
         -----------
-        k    : jnp.array
+        k : jnp.array
             1D axis of wavenumbers k for one chunk (units: Mpc^{-1})
         lna : array
             Logarithm of scale factor grid for output
@@ -217,11 +217,11 @@ class PerturbationEvolver(eqx.Module):
         
         Parameters:
         -----------
-        k     : jnp.array
+        k : jnp.array
             1D axis of wavenumbers k for one chunk (units: Mpc^{-1})
-        lna   : array
+        lna : array
             Logarithm of scale factor grid for output
-        args  : tuple
+        args : tuple
             Background cosmology and cosmological parameters (BG, params)
 
         Returns:
