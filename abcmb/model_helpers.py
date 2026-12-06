@@ -64,15 +64,11 @@ def run_cosmology_abbr(self, params : dict):
         # so we need to find the parameters that are hubs connected to many
         # other matrix elements.  We'll do this for just one cosmology
 
-        # gradients should not run through this probe, and we need concrete
-        # values
-        primal = jax.tree_util.tree_map(lambda x: lax.stop_gradient(x) if eqx.is_array(x) else x,
-                                        (params, pre_BG, recomb_output))
-        # need our own concretized BG                                
-        BG = eqx.filter_jit(self.get_BG)(*primal)
+        # need our own concretized BG, which we can then pass to the solver                                
+        BG = eqx.filter_jit(self.get_BG)(params, pre_BG, recomb_output)
         # update self's PE to have the Jacobian structure filled in
-        self = eqx.tree_at(lambda m: m.PE, self, self.PE.probe_structure((BG, primal[0]), batched=False)) # one cosmology
-
+        self = eqx.tree_at(lambda m: m.PE, self, self.PE.probe_structure((BG, params), batched=False)) # one cosmology
+        return self.run_post_recomb(params, pre_BG, recomb_output, BG=BG)
 
     return self.run_post_recomb(params, pre_BG, recomb_output)
 
@@ -107,7 +103,7 @@ def get_BG_pre_recomb(self, params : dict):
 
 
 @eqx.filter_jit
-def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_output):
+def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_output, BG=None):
     """
     Post-recombination stage: full Background construction (reionization,
     optical depth, decoupling), perturbation evolution, CMB spectra.
@@ -120,13 +116,19 @@ def run_post_recomb(self, params : dict, pre_BG : "BackgroundPreRecomb", recomb_
         Output of :meth:`get_BG_pre_recomb`.
     recomb_output : tuple
         HyRex output ``(xe, lna_xe, Tm, lna_Tm)``.
+    BG : background.Background, optional
+        ``get_BG(params, pre_BG, recomb_output)``, if already built.  
+        Defaults to None: built here.
 
     Returns:
     --------
     utils.tables.Output
     """
-    # Compute background and linear perturbations
-    PT, BG = self.get_PTBG(params, pre_BG, recomb_output)
+    if BG is None:
+        # Compute background and linear perturbations
+        PT, BG = self.get_PTBG(params, pre_BG, recomb_output)
+    else: # save a little time by not constructing BG twice
+        PT = self.PE.full_evolution((BG, params))
 
     # Compute CMB power spectra
     Cls = self.SS.get_Cl(PT, BG, params)
