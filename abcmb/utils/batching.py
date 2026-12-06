@@ -149,7 +149,9 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
         Tangents of the inexact-array leaves of primals, with a leading direction
         axis followed by the batch axis
     chunk : int or None, optional
-        Batch entries per call of fn.  Defaults to None (the whole batch at once).
+        Batch entries per call of fn. A shorter last chunk is padded by repeating
+        its last entry , so every call has the same shape and fn compiles once.  
+        Defaults to None (the whole batch at once).
     shardfn, dir_shardfn : callable or None, optional
         As returned by stack_batch, applied to each chunk of primals and tangents.
         Defaults to None (no sharding).
@@ -161,14 +163,20 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
     """
     n = next(x.shape[0] for x in jax.tree_util.tree_leaves(primals) if eqx.is_array(x) and x.ndim > 0)
     chunk = n if chunk is None else chunk
+    pad = (-n) % chunk
     parts = []
     # re-shard across all GPUs according to chunk
     for s in range(0, n, chunk):
         prim = jax.tree_util.tree_map(lambda x: x[s:s + chunk] if eqx.is_array(x) and x.ndim > 0 else x, primals)
         tang = jax.tree_util.tree_map(lambda x: x[:, s:s + chunk] if eqx.is_array(x) and x.ndim > 1 else x, tangents)
+        if s + chunk > n:
+            prim = jax.tree_util.tree_map(lambda x: jnp.concatenate([x, jnp.repeat(x[-1:], pad, axis=0)])
+                                          if eqx.is_array(x) and x.ndim > 0 else x, prim)
+            tang = jax.tree_util.tree_map(lambda x: jnp.concatenate([x, jnp.repeat(x[:, -1:], pad, axis=1)], axis=1)
+                                          if eqx.is_array(x) and x.ndim > 1 else x, tang)
         if shardfn is not None:
             prim, tang = shardfn(prim), dir_shardfn(tang)
         parts.append(jvp_stage(fn, prim, tang))
-    out = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs), *[p for p, _ in parts])
-    out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1), *[d for _, d in parts])
+    out = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs)[:n], *[p for p, _ in parts])
+    out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1)[:, :n], *[d for _, d in parts])
     return out, out_dot
