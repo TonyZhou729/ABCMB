@@ -80,6 +80,10 @@ class SpectrumSolver(eqx.Module):
     halofit_lnk : jnp.array
         Uniform ln k grid (k in Mpc^{-1}) on which the sigma(R) integrals of HALOFIT
         are evaluated.
+    spectrum_only_params : tuple of str
+        Parameter names that are read only by the spectrum solver (e.g. A_s and n_s in 
+        LCDM), to be skipped in gradients through the background and perturbations 
+        solves.
 
     Methods:
     --------
@@ -120,6 +124,8 @@ class SpectrumSolver(eqx.Module):
     scale_isw : float = 1.
     scale_dop : float = 1.
     scale_pol : float = 1.
+
+    spectrum_only_params : tuple = eqx.field(static=True, default=("A_s", "n_s"))
 
     def __init__(self,
                  ellmin=2,
