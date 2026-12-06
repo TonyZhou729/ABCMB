@@ -77,12 +77,12 @@ class Output(eqx.Module):
         Lensing potential power spectrum.  None if specs["lensing"]=False.
     ClBB : jnp.array or None
         Lensed B-mode power spectrum (induced from scalar perturbations).  None if specs["lensing"]=False.
-    Pk : jnp.array
-        Linear matter power spectrum at z=0
+    Pk : jnp.array or None
+        Linear matter power spectrum at z=0.  None from Model.run_parallel_cosmologies_jvp.
     l : jnp.array
         Multipoles l at which ClTT/ClTE/ClEE are output
-    k : jnp.array
-        Wavenumbers k at with Pk is output
+    k : jnp.array or None
+        Wavenumbers k at with Pk is output.  None from Model.run_parallel_cosmologies_jvp.
     BG  : background.Background
         Background object containing functions like Hubble, recombination history, etc
     PT : PerturbationTable
@@ -92,7 +92,28 @@ class Output(eqx.Module):
     Pk_nl : jnp.array or None
         HALOFIT non-linear matter power spectrum at z=0 on the same k-grid,
         or None if the model was built without ``nonlinear="halofit"``
-    
+    ClTT_batched_dot, ClTE_batched_dot, ClEE_batched_dot, Clpp_batched_dot, ClBB_batched_dot : jnp.array or None
+        Forward-mode derivatives of the Cls along the directions given to
+        Model.run_parallel_cosmologies_jvp, of shape (n_directions, n_cosmologies, n_l);
+        Clpp_batched_dot and ClBB_batched_dot are None if specs["lensing"]=False.  
+    BG_batched_dot : background.Background or None
+        Forward-mode derivatives of the floating-point arrays of BG along the directions
+        given to Model.run_parallel_cosmologies_jvp, each with a leading direction axis
+        followed by the batch axis; its other fields are None.  For Derivatives of a 
+        function of BG use utils.batching.jvp_stage, with BG and BG_batched_dot as primal 
+        and tangent (plus params and its tangents if the function also takes params).
+    params_batched_dot : dict or None
+        The directions given to Model.run_parallel_cosmologies_jvp, as tangents of
+        params, with a leading direction axis followed by the batch axis. 
+
+    Notes:
+    ------
+    Some fields are only filled by Model.run_parallel_cosmologies_jvp.
+
+    For outputs related to the batched methods, every array has a leading batch axis. 
+    Call methods of BG after batched evaluation with eqx.filter_vmap, or take one 
+    cosmology with jax.tree_util.tree_map(lambda x: x[i], BG).
+
     """
 
     # Power spectra
@@ -110,3 +131,12 @@ class Output(eqx.Module):
     params : dict
 
     Pk_nl : jnp.array = None
+
+    # Tangents, only filled by Model.run_parallel_cosmologies_jvp
+    ClTT_batched_dot : jnp.array = None
+    ClTE_batched_dot : jnp.array = None
+    ClEE_batched_dot : jnp.array = None
+    Clpp_batched_dot : jnp.array = None
+    ClBB_batched_dot : jnp.array = None
+    BG_batched_dot : Background = None
+    params_batched_dot : dict = None

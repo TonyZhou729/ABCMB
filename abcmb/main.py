@@ -241,12 +241,14 @@ class Model(eqx.Module):
             than one, padding the batch to a multiple of the GPU count by repeating the
             last cosmology (the padding is removed from the output).  With a single GPU,
             or none, nothing is split.  False keeps everything on one device.  Defaults
-            to True.
+            to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
+            are held as a full copy on every GPU rather than split across them: pass a number
+            of cosmologies that are multiple of the GPU count to avoid this.
 
         Returns:
         --------
         utils.tables.Output
-            Spectra and parameters with a leading batch axis; BG and PT are None
+            Spectra, Background, and parameters with a leading batch axis; PT is None
 
         """
         num_cosmologies = len(params_list)
@@ -255,11 +257,13 @@ class Model(eqx.Module):
         
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
+        Cls, Pk, Pk_nl = self._spectra_vmapped(PT, BG, params)        
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
-        Cls, Pk, Pk_nl, params = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], self._spectra_vmapped(PT, BG, params) + (params,))
+        if jax.tree_util.tree_leaves(params)[0].shape[0] > num_cosmologies:
+            Cls, Pk, Pk_nl, params, BG = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], (Cls, Pk, Pk_nl, params, BG))
         lensed = self.specs["lensing"]
         return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
-                      Pk, self.SS.ells, self.SS.k_axis_Pk_output, None, None, params, Pk_nl=Pk_nl)
+                      Pk, self.SS.ells, self.SS.k_axis_Pk_output, BG, None, params, Pk_nl=Pk_nl)
 
     def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
         """
@@ -287,16 +291,22 @@ class Model(eqx.Module):
             than one, padding the batch to a multiple of the GPU count by repeating the
             last cosmology (the padding is removed from the output).  With a single GPU,
             or none, nothing is split.  False keeps everything on one device.  Defaults
-            to True.
+            to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
+            are held as a full copy on every GPU rather than split across them: pass a number
+            of cosmologies that are multiple of the GPU count to avoid this.
         spectra_chunk : int or None, optional
             Cosmologies per device in each call of the spectrum stage, which sets the
             memory peak.  Defaults to None (all at once).
 
         Returns:
         --------
-        tuple
-            (Cls, Cls_dot): Cls = (TT, TE, EE), plus (Clpp, BB) if specs["lensing"], 
-            each of shape (n_cosmologies, n_l); Cls_dot the same with a leading direction axis
+        utils.tables.Output
+            Cls, background, and parameters with a leading batch axis, as in 
+            run_parallel_cosmologies (Pk, Pk_nl, k, and PT are None), and derivatives along 
+            params_dots in BG_batched_dot, params_batched_dot, ClTT_batched_dot, 
+            ClTE_batched_dot, ClEE_batched_dot, plus Clpp_batched_dot and ClBB_batched_dot if 
+            specs["lensing"], each of shape (n_directions, n_cosmologies) (for BG, params) or
+            (n_directions, n_cosmologies, n_l) (for Cls).
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
@@ -309,7 +319,16 @@ class Model(eqx.Module):
         Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)        
         # remove any padding that may have been added to fill the GPU
-        return tuple(c[:num_cosmologies] for c in Cls), tuple(d[:, :num_cosmologies] for d in Cls_dot)
+        if jax.tree_util.tree_leaves(params)[0].shape[0] > num_cosmologies:
+            Cls, params, BG = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], (Cls, params, BG))
+            Cls_dot, BG_dot, params_dot = jax.tree_util.tree_map(lambda x: x[:, :num_cosmologies],
+                                                                 (Cls_dot, BG_dot, params_dot))
+        lensed = self.specs["lensing"]
+        return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
+                      None, self.SS.ells, None, BG, None, params,
+                      ClTT_batched_dot=Cls_dot[0], ClTE_batched_dot=Cls_dot[1], ClEE_batched_dot=Cls_dot[2],
+                      Clpp_batched_dot=Cls_dot[3] if lensed else None, ClBB_batched_dot=Cls_dot[4] if lensed else None,
+                      BG_batched_dot=BG_dot, params_batched_dot=params_dot)
 
     run_cosmology_abbr     = model_helpers.run_cosmology_abbr
     get_BG_pre_recomb      = model_helpers.get_BG_pre_recomb

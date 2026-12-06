@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import jax
 import jax.numpy as jnp
@@ -78,6 +80,13 @@ def stack_batch(params_list, params_dots=None, shard=True):
     num_cosmologies = len(params_list)
     shardfn, n_dev = make_shardfn(shard)
     pad = (-num_cosmologies) % n_dev if shardfn is not None else 0
+
+    if pad:
+        warnings.warn(f"{num_cosmologies} cosmologies on {n_dev} GPUs: the batch is padded to "
+                      f"{num_cosmologies + pad} to split it across the GPUs, and the outputs, trimmed back "
+                      f"to {num_cosmologies}, are held as a full copy on every GPU.  Pass a multiple of "
+                      f"{n_dev} cosmologies to avoid the extra computation and memory.", stacklevel=3)
+
     params_stack = _to_float(jax.tree_util.tree_map(lambda *xs: jnp.stack(xs), *(list(params_list) + [params_list[-1]] * pad)))
 
     params_dot_out = None
@@ -140,7 +149,9 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
         Tangents of the inexact-array leaves of primals, with a leading direction
         axis followed by the batch axis
     chunk : int or None, optional
-        Batch entries per call of fn.  Defaults to None (the whole batch at once).
+        Batch entries per call of fn. A shorter last chunk is padded by repeating
+        its last entry , so every call has the same shape and fn compiles once.  
+        Defaults to None (the whole batch at once).
     shardfn, dir_shardfn : callable or None, optional
         As returned by stack_batch, applied to each chunk of primals and tangents.
         Defaults to None (no sharding).
@@ -152,14 +163,20 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
     """
     n = next(x.shape[0] for x in jax.tree_util.tree_leaves(primals) if eqx.is_array(x) and x.ndim > 0)
     chunk = n if chunk is None else chunk
+    pad = (-n) % chunk
     parts = []
     # re-shard across all GPUs according to chunk
     for s in range(0, n, chunk):
         prim = jax.tree_util.tree_map(lambda x: x[s:s + chunk] if eqx.is_array(x) and x.ndim > 0 else x, primals)
         tang = jax.tree_util.tree_map(lambda x: x[:, s:s + chunk] if eqx.is_array(x) and x.ndim > 1 else x, tangents)
+        if s + chunk > n:
+            prim = jax.tree_util.tree_map(lambda x: jnp.concatenate([x, jnp.repeat(x[-1:], pad, axis=0)])
+                                          if eqx.is_array(x) and x.ndim > 0 else x, prim)
+            tang = jax.tree_util.tree_map(lambda x: jnp.concatenate([x, jnp.repeat(x[:, -1:], pad, axis=1)], axis=1)
+                                          if eqx.is_array(x) and x.ndim > 1 else x, tang)
         if shardfn is not None:
             prim, tang = shardfn(prim), dir_shardfn(tang)
         parts.append(jvp_stage(fn, prim, tang))
-    out = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs), *[p for p, _ in parts])
-    out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1), *[d for _, d in parts])
+    out = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs)[:n], *[p for p, _ in parts])
+    out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1)[:, :n], *[d for _, d in parts])
     return out, out_dot
