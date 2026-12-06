@@ -504,10 +504,13 @@ def get_BG_batched(self, params_stack, params_dot=None, shardfn=None, dir_shardf
     """
     dots = params_dot is not None
     pre_BG, pre_BG_dot = jvp_stage(self._get_BG_pre_recomb_vmapped, (params_stack,), (params_dot,) if dots else None)
-    cpu_dev = jax.devices('cpu')[0]
+    # hyrex tends to be faster on CPU; this stops being true after 
+    # at batchs of ~64 on one device
+    n_dir, n_cosmo = jax.tree_util.tree_leaves(params_dot)[0].shape[:2] if dots else (0, 0)
+    rec_dev = jax.devices()[0] if (1 + n_dir) * n_cosmo >= 64 else jax.devices('cpu')[0]
     recomb, recomb_dot = jvp_stage(eqx.Partial(_recomb_vmapped, self.RecModel),
-                                    jax.device_put((pre_BG.recomb_inputs, params_stack), cpu_dev),
-                                    jax.device_put((pre_BG_dot.recomb_inputs, params_dot), cpu_dev) if dots else None)
+                                    jax.device_put((pre_BG.recomb_inputs, params_stack), rec_dev),
+                                    jax.device_put((pre_BG_dot.recomb_inputs, params_dot), rec_dev) if dots else None)
     if shardfn is not None:
         recomb = shardfn(recomb)
         if dots:

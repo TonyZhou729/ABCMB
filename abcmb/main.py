@@ -14,7 +14,7 @@ file_dir = os.path.dirname(__file__)
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated, _REGISTRY
-from .utils.batching import stack_batch, jvp_stage_chunked
+from .utils.batching import stack_batch, jvp_stage_chunked, drop_primordial, pad_directions
 from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
@@ -310,8 +310,20 @@ class Model(eqx.Module):
         """
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
-        BG, BG_dot = self.get_BG_batched(params, params_dot, shardfn, dir_shardfn)
-        PT, PT_dot = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size,args_dot=(BG_dot, params_dot))
+        
+        # strip out parameters of the primordial power spectrum that don't impact
+        # BG, PT for faster gradients
+        BGPT_params, BGPT_params_dot, active = drop_primordial(params, params_dot, self.SS.spectrum_only_params)
+        if active.any():
+            BG, BG_dot = self.get_BG_batched(BGPT_params, BGPT_params_dot, shardfn, dir_shardfn)
+            PT, PT_dot = self.PE.full_evolution_batched((BG, BGPT_params), k_chunk_size=k_chunk_size,args_dot=(BG_dot, BGPT_params_dot))
+            BG_dot, PT_dot = pad_directions((BG_dot, PT_dot), active)
+        else: # if e.g. only A_s and n_s derivatives were requested
+            BG, _ = self.get_BG_batched(BGPT_params, shardfn=shardfn)
+            PT = self.PE.full_evolution_batched((BG, BGPT_params), k_chunk_size=k_chunk_size)
+            zeros = lambda x: jnp.zeros((len(active),) + x.shape, x.dtype)
+            # build all-zero tangents
+            BG_dot, PT_dot = jax.tree_util.tree_map(zeros, eqx.filter((BG, PT), eqx.is_inexact_array))
 
         # need additional chunking for memory management through e.g. spectra
         chunk = None if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)

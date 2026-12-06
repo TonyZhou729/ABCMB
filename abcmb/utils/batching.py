@@ -189,3 +189,55 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
     out = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs)[:n], *[p for p, _ in parts])
     out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1)[:, :n], *[d for _, d in parts])
     return out, out_dot
+
+
+def drop_primordial(params, params_dot, keys):
+    """
+    Params inputs to the stages before the spectrum stage, stripped of parameters that 
+    only enter the spectrum stage (e.g. the primordial amplitude and tilt in LCDM).
+
+    Parameters:
+    -----------
+    params : dict
+        Stacked cosmological parameters
+    params_dot : dict
+        Tangents of params, each with a leading direction axis
+    keys : tuple of str
+        Parameters read by the spectrum stage only
+
+    Returns:
+    --------
+    tuple
+        (params without keys, their tangents along the active directions only,
+        active: numpy bool array with one entry per direction)
+    """
+    rest = {k: v for k, v in params.items() if k not in keys}
+    rest_dot = {k: v for k, v in params_dot.items() if k not in keys}
+    # bool mask to see if direction i has nonzero tangent in parameter p for any cosmology in the batch
+    moving = [jnp.any(t.reshape(t.shape[0], -1) != 0, axis=1) for t in jax.tree_util.tree_leaves(rest_dot)]
+    active = np.asarray(jnp.any(jnp.stack(moving), axis=0)) # active.any() == True only if remaining params_dot 
+                                                            # has at least one nonzero direction
+    idx = np.flatnonzero(active) # turn e.g. [T, F, T, T] into [0, 2, 3] to get indices of nonzero directions
+    return rest, jax.tree_util.tree_map(lambda t: t[idx], rest_dot), active
+
+def pad_directions(out_dot, active):
+    """
+    Padded dict of tangents along all directions, given tangents along the 
+    active ones, and padded with zeros elsewhere.
+
+    Parameters:
+    -----------
+    out_dot : pytree
+        Tangents with a leading axis over the active directions
+    active : numpy array of bool
+        One entry per direction
+
+    Returns:
+    --------
+    pytree
+        out_dot with a leading axis over all directions
+    """
+    idx = np.flatnonzero(active)
+    # make an array of shape (n_dirs, ...), where ... is whatever the entry had after the direction axis
+    # then fill in nonzero entries
+    return jax.tree_util.tree_map(lambda t: jnp.zeros((len(active),) + t.shape[1:], t.dtype).at[idx].set(t), out_dot)

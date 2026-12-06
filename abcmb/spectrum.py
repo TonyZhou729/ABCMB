@@ -80,6 +80,10 @@ class SpectrumSolver(eqx.Module):
     halofit_lnk : jnp.array
         Uniform ln k grid (k in Mpc^{-1}) on which the sigma(R) integrals of HALOFIT
         are evaluated.
+    spectrum_only_params : tuple of str
+        Parameter names that are read only by the spectrum solver (e.g. A_s and n_s in 
+        LCDM), to be skipped in gradients through the background and perturbations 
+        solves.
 
     Methods:
     --------
@@ -120,6 +124,8 @@ class SpectrumSolver(eqx.Module):
     scale_isw : float = 1.
     scale_dop : float = 1.
     scale_pol : float = 1.
+
+    spectrum_only_params : tuple = eqx.field(static=True, default=("A_s", "n_s"))
 
     def __init__(self,
                  ellmin=2,
@@ -873,7 +879,7 @@ class SpectrumSolver(eqx.Module):
         tuple
             (C_ℓ^TT, C_ℓ^TE, C_ℓ^EE) angular power spectra
         """
-        l, phi0_local, phi1_local, phi2_local = bessel.phi_functions(idx)
+        l, phi_local = bessel.phi_all(idx)
         k_axis = self.k_axis_transfer
         (sourceT0, sourceT1, sourceT2, sourceE), aH_1d, tau, weights, tau0 = self._transfer_sources(PT, BG, params)
 
@@ -892,9 +898,7 @@ class SpectrumSolver(eqx.Module):
             acc_T0, acc_T1, acc_T2, acc_E = carry
             sT0_l, sT1_l, sT2_l, sE_l, aH_l, tau_l, w_l = xs_l
             chi_l = (tau0 - tau_l) * k_axis
-            phi0_l = phi0_local(chi_l)
-            phi1_l = phi1_local(chi_l)
-            phi2_l = phi2_local(chi_l)
+            phi0_l, phi1_l, phi2_l = phi_local(chi_l)
             eps_l  = phi0_l / chi_l**2 * ell_eps_factor
             inv_aH = 1.0 / aH_l
             acc_T0 = acc_T0 + w_l * sT0_l * inv_aH * phi0_l
