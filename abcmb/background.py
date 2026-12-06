@@ -562,6 +562,8 @@ class Background(BackgroundPreRecomb):
     tau_c : Compute Thomson scattering time (units: Mpc)
     expmkappa : Compute exp(-kappa) (units: dimensionless)
     visibility : Compute visibility function (units: Mpc^{-1})
+    dkappa_d_dlna : Compute slope of baryon optical depth (units: dimensionless)
+    drs_dlna : Compute slope of sound horizon (units: Mpc)
     lna_d : Compute ln a at baryon decoupling (units: dimensionless)
     z_d : Compute baryon decoupling redshift (units: dimensionless)
     rs_d : Compute sound horizon at decoupling (units: Mpc)
@@ -974,7 +976,7 @@ class Background(BackgroundPreRecomb):
         rs_sorted = r_s[idx]
         return jnp.interp(z_d, z_sorted, rs_sorted)
 
-    def _dkappa_d_dlna(self, lna, params):
+    def dkappa_d_dlna(self, lna, params):
         """
         Compute the slope of the baryon drag optical depth.
 
@@ -996,7 +998,7 @@ class Background(BackgroundPreRecomb):
         """
         return -1./self.tau_c(lna, params)/self.aH(lna, params)/self.R_ratio_lna(lna, params)
 
-    def _drs_dlna(self, lna, params):
+    def drs_dlna(self, lna, params):
         """
         Compute the slope of the sound horizon.
 
@@ -1035,7 +1037,7 @@ class Background(BackgroundPreRecomb):
         array
             Tabulated baryon optical depth values (units: dimensionless)
         """
-        integrand = lambda lna, y, args: self._dkappa_d_dlna(lna, params)
+        integrand = lambda lna, y, args: self.dkappa_d_dlna(lna, params)
         term = ODETerm(integrand)
         stepsize_controller = PIDController(pcoeff=0.4, icoeff=0.3, dcoeff=0, rtol=1.e-6, atol=1.e-6) # need better accuracy for DESI
         adjoint=self.adjoint()
@@ -1075,7 +1077,7 @@ class Background(BackgroundPreRecomb):
         # initial condition assuming cs**2 = 1/3 at early times
         rs0 = 1./jnp.sqrt(3) / (self.aH( self.lna_tau_tab[0], params ))
 
-        integrand = lambda lna, y, args: self._drs_dlna(lna, params)
+        integrand = lambda lna, y, args: self.drs_dlna(lna, params)
         term = ODETerm(integrand)
         stepsize_controller = PIDController(pcoeff=0.4, icoeff=0.3, dcoeff=0, rtol=1.e-6, atol=1.e-6) # need better accuracy for DESI
         adjoint=self.adjoint()
@@ -1100,7 +1102,7 @@ class Background(BackgroundPreRecomb):
         Compute ln a at baryon decoupling, where the baryon drag optical depth κ_d = 1.
 
         κ_d is interpolated with cubic Hermite polynomials using its exact slope
-        (_dkappa_d_dlna), so ln a_d and its derivatives vary smoothly with the
+        (dkappa_d_dlna), so ln a_d and its derivatives vary smoothly with the
         parameters; linear interpolation gives their derivatives a jump each time
         ln a_d crosses a grid node.  The root is found with a few Newton steps,
         starting from the linearly interpolated guess, which is already in the
@@ -1117,7 +1119,7 @@ class Background(BackgroundPreRecomb):
             lna at baryon decoupling (units: dimensionless)
         """
         kappa_d_tab = self._tabulate_kappa_d(params)
-        dkappa_d_tab = vmap(self._dkappa_d_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
+        dkappa_d_tab = vmap(self.dkappa_d_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
         kappa_d = lambda lna: interpolators.fast_interp_hermite(lna, self.lna_tau_tab[0], self.lna_tau_tab[-1],
                                                                 kappa_d_tab, dkappa_d_tab)
 
@@ -1126,7 +1128,7 @@ class Background(BackgroundPreRecomb):
         # Fixed Newton steps (3 steps seems more than enough) to narrow in on the right value.
         # Might as well use the derivative function when we have it. 
         for i in range(3):
-            lna_d = lna_d - (kappa_d(lna_d) - 1.) / self._dkappa_d_dlna(lna_d, params)
+            lna_d = lna_d - (kappa_d(lna_d) - 1.) / self.dkappa_d_dlna(lna_d, params)
         return lna_d
 
     def z_d(self, params):
@@ -1153,7 +1155,7 @@ class Background(BackgroundPreRecomb):
         Compute sound horizon at decoupling.
 
         Interpolates the tabulated sound horizon at ln a_d with cubic Hermite
-        polynomials using its exact slope (_drs_dlna), so that r_d and its
+        polynomials using its exact slope (drs_dlna), so that r_d and its
         derivatives vary smoothly with the parameters.
 
         Parameters:
@@ -1167,7 +1169,7 @@ class Background(BackgroundPreRecomb):
             Sound horizon at decoupling (units: Mpc)
         """
         rs_tab = self._tabulate_rs(params)
-        drs_tab = vmap(self._drs_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
+        drs_tab = vmap(self.drs_dlna, in_axes=(0, None))(self.lna_tau_tab, params)
         return interpolators.fast_interp_hermite(self.lna_d(params), self.lna_tau_tab[0], self.lna_tau_tab[-1],
                                                  rs_tab, drs_tab)
 
