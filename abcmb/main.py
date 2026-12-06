@@ -241,7 +241,9 @@ class Model(eqx.Module):
             than one, padding the batch to a multiple of the GPU count by repeating the
             last cosmology (the padding is removed from the output).  With a single GPU,
             or none, nothing is split.  False keeps everything on one device.  Defaults
-            to True.
+            to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
+            are held as a full copy on every GPU rather than split across them: pass a number
+            of inputs that are multiple of the GPU count to avoid this.
 
         Returns:
         --------
@@ -290,7 +292,9 @@ class Model(eqx.Module):
             than one, padding the batch to a multiple of the GPU count by repeating the
             last cosmology (the padding is removed from the output).  With a single GPU,
             or none, nothing is split.  False keeps everything on one device.  Defaults
-            to True.
+            to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
+            are held as a full copy on every GPU rather than split across them: pass a number
+            of inputs that are multiple of the GPU count to avoid this.
         spectra_chunk : int or None, optional
             Cosmologies per device in each call of the spectrum stage, which sets the
             memory peak.  Defaults to None (all at once).

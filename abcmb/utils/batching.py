@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import jax
 import jax.numpy as jnp
@@ -78,6 +80,13 @@ def stack_batch(params_list, params_dots=None, shard=True):
     num_cosmologies = len(params_list)
     shardfn, n_dev = make_shardfn(shard)
     pad = (-num_cosmologies) % n_dev if shardfn is not None else 0
+
+    if pad:
+        warnings.warn(f"{num_cosmologies} cosmologies on {n_dev} GPUs: the batch is padded to "
+                      f"{num_cosmologies + pad} to split it across the GPUs, and the outputs, trimmed back "
+                      f"to {num_cosmologies}, are held as a full copy on every GPU.  Pass a multiple of "
+                      f"{n_dev} cosmologies to avoid the extra computation and memory.", stacklevel=3)
+
     params_stack = _to_float(jax.tree_util.tree_map(lambda *xs: jnp.stack(xs), *(list(params_list) + [params_list[-1]] * pad)))
 
     params_dot_out = None
