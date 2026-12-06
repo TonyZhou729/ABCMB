@@ -4,6 +4,7 @@ from jax import config
 import jax.numpy as jnp
 import os
 from . import interpolators
+from .deprecation import deprecated
 file_dir = os.path.dirname(__file__)
 
 config.update("jax_enable_x64", True)

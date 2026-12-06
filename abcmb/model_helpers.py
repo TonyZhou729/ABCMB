@@ -503,17 +503,14 @@ def get_BG_batched(self, params_stack, params_dot=None, shardfn=None, dir_shardf
         leading direction axis (None without params_dot)
     """
     dots = params_dot is not None
-    pre_BG, pre_BG_dot = jvp_stage(self._get_BG_pre_recomb_vmapped, (params_stack,), (params_dot,) if dots else None,
-                                   prune="BG_pre")
+    pre_BG, pre_BG_dot = jvp_stage(self._get_BG_pre_recomb_vmapped, (params_stack,), (params_dot,) if dots else None)
     # hyrex tends to be faster on CPU; this stops being true after 
-    # ~64 cosmologies are run in parallel on one device
-    n_lanes = jax.tree_util.tree_leaves(params_dot)[0].shape[:2] if dots else (0, 0)
-    rec_dev = jax.devices()[0] if (1 + n_lanes[0]) * n_lanes[1] >= 64 else jax.devices('cpu')[0]
-    hyrex_out = eqx.filter_jit(eqx.filter_vmap(self.RecModel))
+    # at batchs of ~64 on one device
+    n_dir, n_cosmo = jax.tree_util.tree_leaves(params_dot)[0].shape[:2] if dots else (0, 0)
+    rec_dev = jax.devices()[0] if (1 + n_dir) * n_cosmo >= 64 else jax.devices('cpu')[0]
     recomb, recomb_dot = jvp_stage(eqx.Partial(_recomb_vmapped, self.RecModel),
                                     jax.device_put((pre_BG.recomb_inputs, params_stack), rec_dev),
-                                    jax.device_put((pre_BG_dot.recomb_inputs, params_dot), rec_dev) if dots else None,
-                                    prune="recombination")
+                                    jax.device_put((pre_BG_dot.recomb_inputs, params_dot), rec_dev) if dots else None)
     if shardfn is not None:
         recomb = shardfn(recomb)
         if dots:
@@ -526,8 +523,7 @@ def get_BG_batched(self, params_stack, params_dot=None, shardfn=None, dir_shardf
     if not dots:
         # convert integers to floats for reverse AD.  Forward AD they stay ints
         recomb = _to_float(recomb)
-    return jvp_stage(self._get_BG_vmapped, (params_stack, pre_BG, recomb), (params_dot, pre_BG_dot, recomb_dot) if dots else None,
-                     prune="BG")
+    return jvp_stage(self._get_BG_vmapped, (params_stack, pre_BG, recomb), (params_dot, pre_BG_dot, recomb_dot) if dots else None)
 
 @eqx.filter_jit
 def _get_BG_pre_recomb_vmapped(self, params):
