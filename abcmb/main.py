@@ -14,7 +14,7 @@ file_dir = os.path.dirname(__file__)
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated, _REGISTRY
-from .utils.batching import stack_batch, jvp_stage, jvp_stage_chunked
+from .utils.batching import stack_batch, jvp_stage_chunked
 from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
@@ -311,8 +311,7 @@ class Model(eqx.Module):
         num_cosmologies = len(params_list)
         params, params_dot, shardfn, dir_shardfn, n_dev = stack_batch(params_list, params_dots, shard)
         BG, BG_dot = self.get_BG_batched(params, params_dot, shardfn, dir_shardfn)
-        PT, PT_dot = jvp_stage(lambda bg, p: self.PE.full_evolution_batched((bg, p), k_chunk_size=k_chunk_size),
-                                (BG, params), (BG_dot, params_dot))
+        PT, PT_dot = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size,args_dot=(BG_dot, params_dot))
 
         # need additional chunking for memory management through e.g. spectra
         chunk = None if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)

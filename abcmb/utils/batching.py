@@ -104,7 +104,7 @@ def stack_batch(params_list, params_dots=None, shard=True):
             params_dot_out = dir_shardfn(params_dot_out)
     return params_stack, params_dot_out, shardfn, dir_shardfn, n_dev
 
-
+@eqx.filter_jit
 def jvp_stage(fn, primals, tangents=None):
     """
     Evaluate fn(*primals) and, given tangent directions, its forward-mode derivative 
@@ -125,9 +125,18 @@ def jvp_stage(fn, primals, tangents=None):
     tuple
         (fn(*primals), tangent of its inexact-array leaves with a leading direction 
             axis, or None without tangents)
+
+    Notes:
+    ------
+    fn cannot be a lambda; fn must literally be the same callable from call to call
+    (a function, a method of a Module, or an eqx.Partial of these), or else it will
+    recompile on each call.
     """
     if tangents is None:
         return fn(*primals), None
+    # the staging has to run inside jit, otherwise jvp/vmap of eager computation 
+    # rewrites so many programs that it fills the LRU cache and you have to 
+    # run a second time to save all of the outputs of the perturbations call
     diffs, statics = zip(*(eqx.partition(p, eqx.is_inexact_array) for p in primals))
     f = lambda *ds: fn(*(eqx.combine(d, s) for d, s in zip(ds, statics)))
     out, out_dot = jax.vmap(lambda *ts: jax.jvp(f, diffs, ts), out_axes=(None, 0))(*tangents)
