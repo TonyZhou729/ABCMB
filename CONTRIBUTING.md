@@ -55,7 +55,7 @@ The following items are NOT priorities for ABCMB:
 1. Whitespace and PEP-8 compliance.  Mostly laziness on our part, but don't go crazy with your whitespace, since we won't
 be checking as long as we can more or less read it.
 2. CPU support.  We may eventually be more focused on CPU development, but if your change sacrifices CPU performance 
-(which is a check we even really require or suggest), we're still happy to merge it in.
+(which isn't a check we even really require or suggest), we're still happy to merge it in.
 
 # Docstring style
 We insist on complete docstrings for every function, even "private" methods.  They should include a short description of
