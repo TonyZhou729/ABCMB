@@ -14,7 +14,7 @@ file_dir = os.path.dirname(__file__)
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated, _REGISTRY
-from .utils.batching import stack_batch, jvp_stage_chunked, drop_primordial, pad_directions
+from .utils.batching import stack_batch, jvp_stage_chunked, equal_chunk, drop_primordial, pad_directions
 from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
@@ -224,7 +224,7 @@ class Model(eqx.Module):
         full_params = self.add_derived_parameters(params)
         return self.run_cosmology_abbr(full_params)
 
-    def run_parallel_cosmologies(self, params_list, k_chunk_size=100, shard=True):
+    def run_parallel_cosmologies(self, params_list, k_chunk_size=100, shard=True, spectra_chunk=32):
         """
         Batched evaluation of several cosmologies at once (uses a refactored pipeline
         for performance).
@@ -244,6 +244,11 @@ class Model(eqx.Module):
             to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
             are held as a full copy on every GPU rather than split across them: pass a number
             of cosmologies that are multiple of the GPU count to avoid this.
+        spectra_chunk : int or None, optional
+            Largest number of cosmologies per device in each call of the spectrum stage 
+            (smaller values reduce max memory).  The batch is automatically split into 
+            equal-size chunks, padding to reach the input if necessary.  None runs the 
+            whole batch at once.  Defaults to 32.
 
         Returns:
         --------
@@ -252,12 +257,13 @@ class Model(eqx.Module):
 
         """
         num_cosmologies = len(params_list)
-        params, _, shardfn, _, _ = stack_batch([self.add_derived_parameters(p) for p in params_list], shard=shard)
+        params, _, shardfn, _, n_dev = stack_batch([self.add_derived_parameters(p) for p in params_list], shard=shard)
         BG, _ = self.get_BG_batched(params, shardfn=shardfn)
         
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
-        Cls, Pk, Pk_nl = self._spectra_vmapped(PT, BG, params)        
+        chunk = equal_chunk(jax.tree_util.tree_leaves(params)[0].shape[0], spectra_chunk, n_dev if shardfn is not None else 1) 
+        (Cls, Pk, Pk_nl), _ = jvp_stage_chunked(self._spectra_vmapped, (PT, BG, params), None, chunk, shardfn, lambda t: t)     
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
         if jax.tree_util.tree_leaves(params)[0].shape[0] > num_cosmologies:
             Cls, Pk, Pk_nl, params, BG = jax.tree_util.tree_map(lambda x: x[:num_cosmologies], (Cls, Pk, Pk_nl, params, BG))
@@ -294,9 +300,12 @@ class Model(eqx.Module):
             to True.  Note the outputs of a padded batch, trimmed back to len(params_list),
             are held as a full copy on every GPU rather than split across them: pass a number
             of cosmologies that are multiple of the GPU count to avoid this.
-        spectra_chunk : int or None, optional
-            Cosmologies per device in each call of the spectrum stage, which sets the
-            memory peak.  Defaults to None (all at once).
+        spectra_chunk : int, "auto", or None, optional
+            Largest number of cosmologies per device in each call of the spectrum stage 
+            (smaller values reduce max memory).  The batch is automatically split into 
+            equal-size chunks, padding to reach the input if necessary.  Defaults to 
+            "auto", which scales with the number of cosmologies (4 for 6 directions).
+            None runs the whole batch at once.
 
         Returns:
         --------
@@ -326,7 +335,9 @@ class Model(eqx.Module):
             BG_dot, PT_dot = jax.tree_util.tree_map(zeros, eqx.filter((BG, PT), eqx.is_inexact_array))
 
         # need additional chunking for memory management through e.g. spectra
-        chunk = None if spectra_chunk is None else spectra_chunk * (n_dev if shardfn is not None else 1)
+        if spectra_chunk == "auto":
+            spectra_chunk = max(1, 28 // (1 + len(params_dots)))
+        chunk = equal_chunk(jax.tree_util.tree_leaves(params)[0].shape[0], spectra_chunk, n_dev if shardfn is not None else 1)
         Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)        
         # remove any padding that may have been added to fill the GPU
