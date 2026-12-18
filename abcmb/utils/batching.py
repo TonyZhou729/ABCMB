@@ -190,6 +190,32 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
     out_dot = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=1)[:, :n], *[d for _, d in parts])
     return out, out_dot
 
+def equal_chunk(n, per_device, n_dev=1):
+    """
+    Chunk size for jvp_stage_chunked that splits a batch into chunks of equal size.
+
+    Parameters:
+    -----------
+    n : int
+        Batch size, a multiple of n_dev
+    per_device : int or None
+        Largest number of batch entries per device in one chunk
+    n_dev : int, optional
+        Number of devices the batch is split across.  Defaults to 1.
+
+    Returns:
+    --------
+    int or None
+        A multiple of n_dev, at most per_device * n_dev and n, for the fewest chunks of
+        equal size, so that padding the last chunk adds less than one entry per device
+        and chunk.  None if per_device is None.
+    """
+    if per_device is None:
+        return None
+    per = n // n_dev
+    n_chunks = -(-per // per_device)
+    return -(-per // n_chunks) * n_dev
+
 
 def drop_primordial(params, params_dot, keys):
     """
