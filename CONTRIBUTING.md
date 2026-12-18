@@ -2,6 +2,14 @@
 
 Thanks for your interest in contributing to ABCMB!  These guidelines are intended to help the process go smoothly.
 
+# Contents<!-- omit from toc -->
+
+- [The intended life-cycle of a contribution](#the-intended-life-cycle-of-a-contribution)
+- [Philosophy and priorities of ABCMB](#philosophy-and-priorities-of-abcmb)
+- [Docstring style](#docstring-style)
+- [AI-assisted development](#ai-assisted-development)
+</center>
+
 
 # The intended life-cycle of a contribution
 It's best if contributions start as issues.  This way we can discuss whether it's something we're looking to include 
@@ -39,19 +47,9 @@ pass them in at initialization--is also quite precious to us, and so we're going
 threaten it (and we're very excited for contributions that can make ABCMB even more extensible!).
 
 Performance is also very important to us: if you're proposing changes, you should provide a few performance benchmarks 
-like compile/warm run time, compile/warm time for a forward jvp, and peak memory.  If your changes touch the batched path 
-you should also demonstrate how your changes scale.  Let us know what hardware you ran on, and provide a comparison with 
-the current ABCMB main branch.  We're much more concerned with our GPU warm run times than anything else, and we are very 
-eager for contributions that can improve our run time!  However, we will never sacrifice accuracy for speed (see point 3 
-above), except in very limited circumstances (e.g., ABCMB uses the Limber approximation down to low ell, which introduces
-error against other theory reference codes, but at multipoles that are cosmic-variance dominated).
+like compile/warm run time, compile/warm time for a forward jvp, and peak memory.  If your changes touch the batched path you should also demonstrate how your changes scale.  Let us know what hardware you ran on, and provide a comparison with the current ABCMB main branch.  We're much more concerned with our GPU warm run times than anything else, and we are very eager for contributions that can improve our run time!  However, we will never sacrifice accuracy for speed (see point 3 above), except in very limited circumstances (e.g., ABCMB uses the Limber approximation down to low ell, which introduces error against other theory reference codes, but at multipoles that are cosmic-variance dominated).
 
-ABCMB is meant to be accessible to physicists of various familiarity with python and JAX.  This is somewhat less important
-these days since many people are delegating software-related tasks to LLMs, but we feel strongly that our code should be 
-human-readable and interpretable without LLM assistance.  For the parts that are exposed to the user--like the `Fluid` 
-modules, `main.py`, and the output tables--this is especially true, and these should stay as simple and accessible as 
-possible to someone who has no formal computer science training (many physicists, including one of the ABCMB authors, are 
-entirely self-taught!).
+ABCMB is meant to be accessible to physicists of various familiarity with python and JAX.  This is somewhat less important these days since many people are delegating software-related tasks to LLMs, but we feel strongly that our code should be human-readable and interpretable without LLM assistance.  For the parts that are exposed to the user--like the `Fluid` modules, `main.py`, and the output tables--this is especially true, and these should stay as simple and accessible as possible to someone who has no formal computer science training (many physicists, including one of the ABCMB authors, are entirely self-taught!).
 
 The following items are NOT priorities for ABCMB:
 1. Whitespace and PEP-8 compliance.  Mostly laziness on our part, but don't go crazy with your whitespace, since we won't
@@ -102,13 +100,7 @@ to develop now, but we review and justify every single line that makes it into o
 happier to gloss over the details (invoking the time-tested truth, "if it works, it works"), but we are very much _not_ 
 satisfied with that level of involvement for anything touching the physics or output of the code.  
 
-To give some examples, we review things like changes to solvers, new approximations, or corrections or reorganization of 
-calculations, with great scrutiny, at the level of the code (in other words, we are not happy to just run a few output 
-checks).  This stubborn attitude has caught a great many bugs, flaws, or areas for improvement so far in proposed changes 
-to ABCMB, and we hope you will treat your proposed changes with a similar amount of care! By contrast, changes to 
-utilities for things like batching, sharding, or chunking will not receive the same level of detailed attention.  
-Performance benchmarks are usually a sufficient check, though we will still conduct a human review and ask for 
-clarification or changes if it's not clear what's going on, and we prefer these changes to be as parsimonious as possible.
+To give some examples, we review things like changes to solvers, new approximations, or corrections or reorganization of calculations, with great scrutiny, at the level of the code (in other words, we are not happy to just run a few output checks).  This stubborn attitude has caught a great many bugs, flaws, or areas for improvement so far in proposed changes to ABCMB, and we hope you will treat your proposed changes with a similar amount of care! By contrast, changes to utilities for things like batching, sharding, or chunking will not receive the same level of detailed attention.  Performance benchmarks are usually a sufficient check, though we will still conduct a human review and ask for clarification or changes if it's not clear what's going on, and we prefer these changes to be as parsimonious as possible.
 
 We also ask that you please summarize, in your own words, the changes you are proposing when you open a PR.  The PR can 
 contain LLM-generated text if it's helpful, but it should at least start with a summary that you wrote yourself.
