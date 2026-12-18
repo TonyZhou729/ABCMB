@@ -271,7 +271,7 @@ class Model(eqx.Module):
         return tables.Output(Cls[0], Cls[1], Cls[2], Cls[3] if lensed else None, Cls[4] if lensed else None,
                       Pk, self.SS.ells, self.SS.k_axis_Pk_output, BG, None, params, Pk_nl=Pk_nl)
 
-    def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk=None):
+    def run_parallel_cosmologies_jvp(self, params_list, params_dots, k_chunk_size=100, shard=True, spectra_chunk="auto"):
         """
         Batched Cls and their forward-mode derivatives along several directions.
 
@@ -304,7 +304,7 @@ class Model(eqx.Module):
             Largest number of cosmologies per device in each call of the spectrum stage 
             (smaller values reduce max memory).  The batch is automatically split into 
             equal-size chunks, padding to reach the input if necessary.  Defaults to 
-            "auto", which scales with the number of cosmologies (4 for 6 directions).
+            "auto", which scales with the number of directions (4 for 6 directions).
             None runs the whole batch at once.
 
         Returns:
