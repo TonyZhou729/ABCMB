@@ -72,6 +72,18 @@ class SpectrumSolver(eqx.Module):
         Number of k points over which the CMB source functions should be interpolated over. If lensing
         is on, n_k will be greater than this for accurate lensing potential, but the extra portion is
         irrelevant for just the CMB source part. 
+    ksets : utils.knodes.KSets or None
+        The ksets of the sparse k grid, fitted to the CMB range; None on the dense grid.
+    k_node_matrix : jnp.array or None
+        Interpolation matrix from sparse grid nodes nodes to k_axis_transfer.
+    k_delta_matrix : jnp.array or None
+        Interpolation matrix from sparse grid nodes to lnk_fine (the ksets' polynomials), 
+        for special-purpose interpolator _delta_at_k.
+    lnk_fine : jnp.array or None
+        Uniform ln k grid over the range of sparse grid nodes.        
+    lnk_fine_size : int
+        Size of fine lnk grid array over which to interpolate the sparse grid.  Defaults
+        to 2000.
     nonlinear : str
         Non-linear correction applied to the matter power spectrum and to the
         lensing potential: "" (none, default) or "halofit".
@@ -112,6 +124,11 @@ class SpectrumSolver(eqx.Module):
     use_bessel_tables : bool = eqx.field(static=True)
     l_top : int = eqx.field(static=True)
     n_k_cmb : int = eqx.field(static=True)
+    ksets : knodes.KSets = eqx.field(static=True)
+    k_node_matrix : jnp.array
+    k_delta_matrix : jnp.array
+    lnk_fine : jnp.array
+    lnk_fine_size : int = eqx.field(static=True, default=2000) # found 2000 to be well under tolerance in testing
     recomb_lna_grid : tuple
 
     nonlinear : str = eqx.field(static=True)
@@ -144,6 +161,7 @@ class SpectrumSolver(eqx.Module):
                  use_bessel_tables=True,
                  delta_l_max=500,
                  n_k_cmb=-1,
+                 ksets=None,
                  recomb_lna_grid=None,
                  nonlinear="",
                  halofit_prescription="takahashi2012",
@@ -185,6 +203,9 @@ class SpectrumSolver(eqx.Module):
         n_k_cmb : int, optional
             Number of leading nodes of the perturbation k-grid that cover the CMB
             (transfer) range.
+        ksets : utils.knodes.KSets or None, optional
+            The ksets of the sparse k grid, fitted to the CMB range (its n_k_cmb
+            nodes).  Defaults to None (dense grid).
         recomb_lna_grid : tuple or None, optional
             Base of the "recomb" lna grid.  Defaults to None (uniform grid in lna).
         nonlinear : str, optional
@@ -202,6 +223,15 @@ class SpectrumSolver(eqx.Module):
         self.lensing = lensing
         self.use_bessel_tables = bool(use_bessel_tables)
         self.n_k_cmb = int(n_k_cmb)
+        # set up sparse grid
+        self.ksets, self.k_node_matrix, self.k_delta_matrix, self.lnk_fine = ksets, None, None, None
+        if ksets is not None:
+            nodes = ksets.nodes()
+            lnk_fine = np.linspace(np.log(nodes[0]), np.log(nodes[-1]), self.lnk_fine_size)
+            self.k_node_matrix = jnp.asarray(ksets.matrix(np.asarray(k_axis_transfer, float)))
+            self.k_delta_matrix = jnp.asarray(ksets.matrix(np.exp(lnk_fine)))
+            self.lnk_fine = jnp.asarray(lnk_fine)
+
         self.recomb_lna_grid = None if recomb_lna_grid is None else tuple(recomb_lna_grid)
 
         if nonlinear in (None, False, ""):
@@ -302,7 +332,10 @@ class SpectrumSolver(eqx.Module):
         k_nodes = PT.k[:n_cmb]
         k_in = jnp.clip(jnp.atleast_1d(k), k_nodes[0], k_nodes[-1])
         y = delta[:n_cmb] / k_nodes**2
-        inside = CubicSpline(jnp.log(k_nodes), y, check=False)(jnp.log(k_in)) * k_in**2
+        if self.ksets is not None:
+            inside = CubicSpline(self.lnk_fine, self.k_delta_matrix @ y, check=False)(jnp.log(k_in)) * k_in**2
+        else:
+            inside = CubicSpline(jnp.log(k_nodes), y, check=False)(jnp.log(k_in)) * k_in**2
         out = jnp.where(jnp.atleast_1d(k) <= k_nodes[-1], jnp.abs(inside),
                         interpolators.loglog_interp(jnp.atleast_1d(k), PT.k, jnp.abs(delta)))
         return out.reshape(jnp.shape(k))
@@ -988,7 +1021,10 @@ class SpectrumSolver(eqx.Module):
             # lensing potential.
             n_cmb = self.n_k_cmb if self.n_k_cmb > 0 else PT.k.shape[0]
             log_k_cmb = jnp.log10(PT.k[:n_cmb])
-            interp_column = lambda col : CubicSpline(log_k_cmb, col[:n_cmb], check=False)(jnp.log10(k_axis))
+            if self.ksets is not None:
+                interp_column = lambda col : self.k_node_matrix @ col[:n_cmb]
+            else:
+                interp_column = lambda col : CubicSpline(log_k_cmb, col[:n_cmb], check=False)(jnp.log10(k_axis))
 
             # Found that this is much much faster than RegularGridInterpolator
             photon_sp = PT.species_perturbations["Photon"]
