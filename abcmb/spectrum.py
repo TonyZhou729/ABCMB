@@ -84,6 +84,8 @@ class SpectrumSolver(eqx.Module):
         Parameter names that are read only by the spectrum solver (e.g. A_s and n_s in 
         LCDM), to be skipped in gradients through the background and perturbations 
         solves.
+    n_lna_lensing : int
+        Number of times in the Limber integral of lensing_Cl (default 500).
 
     Methods:
     --------
@@ -126,6 +128,7 @@ class SpectrumSolver(eqx.Module):
     scale_pol : float = 1.
 
     spectrum_only_params : tuple = eqx.field(static=True, default=("A_s", "n_s"))
+    n_lna_lensing : int = eqx.field(static=True, default=500)
 
     def __init__(self,
                  ellmin=2,
