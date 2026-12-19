@@ -508,7 +508,7 @@ class SpectrumSolver(eqx.Module):
         # the where-mask that nan_to_num secretly expands to, which
         # propagated through BG.tau. Fix: substitute lna_safe everywhere,
         # then mask the result to 0 at the boundary.
-        lna_axis = jnp.linspace(BG.lna_rec, 0., 500)
+        lna_axis = jnp.linspace(BG.lna_rec, 0., self.n_lna_lensing)
         lna_floor = lna_axis[-2]
 
         def integrand_func(lna):
