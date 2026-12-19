@@ -14,7 +14,7 @@ file_dir = os.path.dirname(__file__)
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated, _REGISTRY
-from .utils.batching import stack_batch, jvp_stage_chunked, equal_chunk, drop_primordial, pad_directions
+from .utils.batching import stack_batch, jvp_stage_chunked, equal_chunk, xla_safe_chunk, drop_primordial, pad_directions
 from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
@@ -262,6 +262,7 @@ class Model(eqx.Module):
         
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
+        spectra_chunk = xla_safe_chunk(spectra_chunk, self.SS.interp_points(self.specs["n_lna_PE"])) # needed for JAX < 0.12.1
         chunk = equal_chunk(jax.tree_util.tree_leaves(params)[0].shape[0], spectra_chunk, n_dev if shardfn is not None else 1) 
         (Cls, Pk, Pk_nl), _ = jvp_stage_chunked(self._spectra_vmapped, (PT, BG, params), None, chunk, shardfn, lambda t: t)     
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
@@ -337,6 +338,7 @@ class Model(eqx.Module):
         # need additional chunking for memory management through e.g. spectra
         if spectra_chunk == "auto":
             spectra_chunk = max(1, 28 // (1 + len(params_dots)))
+        spectra_chunk = xla_safe_chunk(spectra_chunk, max(1, len(params_dots)) * self.SS.interp_points(self.specs["n_lna_PE"])) # needed for JAX < 0.12.1
         chunk = equal_chunk(jax.tree_util.tree_leaves(params)[0].shape[0], spectra_chunk, n_dev if shardfn is not None else 1)
         Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)        
