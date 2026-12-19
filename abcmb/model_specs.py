@@ -66,7 +66,7 @@ def load_specs(input_specs):
     ### Perturbation k-grid resolution ###
     specs["k_grid"]                 = input_specs.get("k_grid", "sparse")
     if specs["k_grid"] not in ("sparse", "dense"):
-        raise ValueError(f"k_grifd must be 'sparse' or 'dense', not {specs['k_grid']!r}")
+        raise ValueError(f"k_grid must be 'sparse' or 'dense', not {specs['k_grid']!r}")
     specs["ksets"]                  = input_specs.get("ksets", knodes.DEFAULT_DESIGN) # falls back to LCDM ksets
     knodes.resolve_ksets(specs["ksets"])   # fails here on an unknown design
     # for dense k grid
