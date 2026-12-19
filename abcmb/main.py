@@ -14,7 +14,7 @@ file_dir = os.path.dirname(__file__)
 from hyrex import hyrex
 from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated, _REGISTRY
-from .utils.batching import stack_batch, jvp_stage_chunked, equal_chunk, drop_primordial, pad_directions
+from .utils.batching import stack_batch, jvp_stage_chunked, equal_chunk, xla_safe_chunk, drop_primordial, pad_directions
 from .utils import tables
 
 from linx import BackgroundModel, AbundanceModel
@@ -262,6 +262,11 @@ class Model(eqx.Module):
         
         PT = self.PE.full_evolution_batched((BG, params), k_chunk_size=k_chunk_size)
 
+        # points interpolated per cosmology.  In JAX < 0.12.1, an XLA bug triggers on a single batched spline lookup with 
+        # more than 2^27 entries.  So we will make sure we cap the chunk at 2^27 / (directions × n_points)
+        n_points = max((self.specs["n_lna_PE"] - 1) * self.SS.k_axis_transfer.shape[0],
+                       self.SS.n_lna_lensing * (self.SS.l_top - 1) if self.specs["lensing"] else 0)
+        spectra_chunk = xla_safe_chunk(spectra_chunk, n_points)        
         chunk = equal_chunk(jax.tree_util.tree_leaves(params)[0].shape[0], spectra_chunk, n_dev if shardfn is not None else 1) 
         (Cls, Pk, Pk_nl), _ = jvp_stage_chunked(self._spectra_vmapped, (PT, BG, params), None, chunk, shardfn, lambda t: t)     
         # params may have been augmented by stack_batch, so trim x here to num_cosmologies
@@ -337,6 +342,9 @@ class Model(eqx.Module):
         # need additional chunking for memory management through e.g. spectra
         if spectra_chunk == "auto":
             spectra_chunk = max(1, 28 // (1 + len(params_dots)))
+        n_points = max((self.specs["n_lna_PE"] - 1) * self.SS.k_axis_transfer.shape[0],
+                       self.SS.n_lna_lensing * (self.SS.l_top - 1) if self.specs["lensing"] else 0)
+        spectra_chunk = xla_safe_chunk(spectra_chunk, max(1, len(params_dots)) * n_points) # needed for JAX < 0.12.1
         chunk = equal_chunk(jax.tree_util.tree_leaves(params)[0].shape[0], spectra_chunk, n_dev if shardfn is not None else 1)
         Cls, Cls_dot = jvp_stage_chunked(self._cls_vmapped, (PT, BG, params), (PT_dot, BG_dot, params_dot),
                                          chunk, shardfn, dir_shardfn)        
