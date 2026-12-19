@@ -200,8 +200,8 @@ class KSets(eqx.Module):
         """
         Extended ksets cut down to cover a smaller range [k_min, k_max].
 
-        The first kset is made to start at k_min; ksets above k_max are dropped and the last one left ends at
-        k_max, keeping its density of nodes in its own coordinate.
+        Ksets outside [k_min, k_max] are dropped, and those across k_min or k_max are cut there, keeping
+        their density of nodes in their own coordinate.
 
         Parameters:
         -----------
@@ -216,12 +216,14 @@ class KSets(eqx.Module):
         if k_min < self.ksets[0].k_lo or k_max > self.ksets[-1].k_hi:
             raise ValueError(f"k range [{k_min:.6g}, {k_max:.6g}] / Mpc reaches outside the ksets "
                              f"[{self.ksets[0].k_lo:.6g}, {self.ksets[-1].k_hi:.6g}]: design ksets for this range")
-        ksets = [s for s in self.ksets if s.k_lo < k_max]
-        last = ksets[-1]
-        frac = ((_coord(k_max, last.coord) - _coord(last.k_lo, last.coord))
-                / (_coord(last.k_hi, last.coord) - _coord(last.k_lo, last.coord)))
-        ksets[-1] = KSet(last.k_lo, float(k_max), max(5, int(np.ceil((last.n - 1) * frac - 1.e-9)) + 1), last.coord)
-        ksets[0] = KSet(float(k_min), ksets[0].k_hi, ksets[0].n, ksets[0].coord)
+        ksets = []
+        for s in self.ksets:
+            if s.k_hi <= k_min or s.k_lo >= k_max:
+                continue
+            lo, hi = max(s.k_lo, float(k_min)), min(s.k_hi, float(k_max))
+            frac = (_coord(hi, s.coord) - _coord(lo, s.coord)) / (_coord(s.k_hi, s.coord) - _coord(s.k_lo, s.coord))
+            n = s.n if (lo, hi) == (s.k_lo, s.k_hi) else max(5, int(np.ceil((s.n - 1) * frac - 1.e-9)) + 1)
+            ksets.append(KSet(lo, hi, n, s.coord))
         return KSets(tuple(ksets))
 
 
