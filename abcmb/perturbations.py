@@ -9,7 +9,7 @@ from .utils import constants as cnst
 from .utils.fixediter_kvaerno5 import FixedIterKvaerno5, check_structure, jacobian_structure
 from .utils import quadrature
 from .utils import tables
-from .utils.batching import jvp_stage
+from .utils.batching import jvp_stage, equal_chunk
 from .utils.deprecation import _REGISTRY
 
 import os
