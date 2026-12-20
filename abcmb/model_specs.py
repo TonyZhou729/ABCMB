@@ -2,6 +2,7 @@ import numpy as np
 import jax.numpy as jnp
 
 from . import species
+from .utils import knodes
 
 def load_specs(input_specs):
 
@@ -63,10 +64,18 @@ def load_specs(input_specs):
     specs["rsa_tau_c_over_tau"] = input_specs.get("rsa_tau_c_over_tau", 5.)
 
     ### Perturbation k-grid resolution ###
+    specs["k_grid"]                 = input_specs.get("k_grid", "sparse")
+    if specs["k_grid"] not in ("sparse", "dense"):
+        raise ValueError(f"k_grid must be 'sparse' or 'dense', not {specs['k_grid']!r}")
+    specs["ksets"]                  = input_specs.get("ksets", knodes.DEFAULT_DESIGN) # falls back to LCDM ksets
+    knodes.resolve_ksets(specs["ksets"])   # fails here on an unknown design
+    # for dense k grid
     specs["k_step_sub"]             = input_specs.get("k_step_sub", 5.e-2)
     specs["k_step_super"]           = input_specs.get("k_step_super", 2.e-3)
     specs["k_step_transition"]      = input_specs.get("k_step_transition", 2.e-1)
     specs["k_step_super_reduction"] = input_specs.get("k_step_super_reduction", 1.e-1)
+
+
     specs["k_min_tau0"]             = input_specs.get("k_min_tau0", 1.e-1)
     specs["k_max_tau0_over_l_max"]  = input_specs.get("k_max_tau0_over_l_max", 1.8)
     # Extra multipoles computed beyond l_max so that the lensed spectra are
@@ -227,9 +236,14 @@ def get_k_axis_perturbations(specs):
     l_max_eff = specs["l_max"] + (specs["delta_l_max"] if specs["lensing"] else 0)
     k_max = specs["k_max_tau0_over_l_max"] / tau0_fid * l_max_eff
 
-    k = k_min
-    ks.append(k)
-    while k < k_max:
+    if specs["k_grid"] == "sparse":
+        ksets = knodes.resolve_ksets(specs["ksets"]).fit(float(k_min), float(k_max))
+        ks.extend(float(x) for x in ksets.nodes())
+        k = k_max = ks[-1] # skip the grid setting logic below for dense grids
+    else:
+        k = k_min
+        ks.append(k)
+    while k < k_max: # dense setup
         step = (specs["k_step_super"]
                 + 0.5 * (jnp.tanh((k-k_rec_fid)/k_rec_fid/specs["k_step_transition"])+1.)
                 * (specs["k_step_sub"]-specs["k_step_super"])) * k_rec_fid

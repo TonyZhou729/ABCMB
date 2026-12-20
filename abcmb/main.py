@@ -16,6 +16,7 @@ from . import background, perturbations, spectrum, model_specs
 from .utils.deprecation import deprecated, _REGISTRY
 from .utils.batching import stack_batch, jvp_stage_chunked, equal_chunk, xla_safe_chunk, drop_primordial, pad_directions
 from .utils import tables
+from .utils import knodes
 
 from linx import BackgroundModel, AbundanceModel
 from linx.nuclear import NuclearRates
@@ -137,6 +138,9 @@ class Model(eqx.Module):
 
         # Intialize spectrum solver
         k_axis_transfer = model_specs.get_k_axis_transfer(specs)
+        # ksets for the sparse grid 
+        ksets = (knodes.resolve_ksets(specs["ksets"]).fit(float(specs["k_min"]), float(specs["k_max_cmb"]))
+                  if specs["k_grid"] == "sparse" else None)
         self.SS = spectrum.SpectrumSolver(
             specs["l_min"],
             specs["l_max"],
@@ -151,6 +155,7 @@ class Model(eqx.Module):
             use_bessel_tables=specs["use_bessel_tables"],
             delta_l_max=specs["delta_l_max"],
             n_k_cmb=specs["k_size_cmb"],
+            ksets=ksets,
             recomb_lna_grid=self.PE.recomb_grid_base(specs["n_lna_PE"]) if specs["lna_grid_mode"] == "recomb" else None,
             nonlinear=specs["nonlinear"],
             halofit_prescription=specs["halofit_prescription"],
