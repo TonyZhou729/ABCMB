@@ -209,7 +209,7 @@ def design_ksets(params, tol=0.01, dtol=0.1, directions=("omega_b", "omega_cdm",
         val, der = errors(ksets)
         return max(val, der * tol / dtol) if dtol else val
 
-    # split do a binary search on this array, up to n_max
+    # split does a binary search on this array, up to n_max
     ladder = [n for n in (5, 7, 9, 11, 13, 17, 21, 25, 33, 41, 49, 65, 81, 97, 129) if n <= n_max]
 
     def smallest(make, ns):
