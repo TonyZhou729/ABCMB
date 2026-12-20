@@ -1,3 +1,7 @@
+import json
+import os
+import re
+
 import numpy as np
 import equinox as eqx
 
@@ -87,7 +91,7 @@ class KSets(eqx.Module):
     """
     The ksets of a sparse k grid, in ascending k; neighbouring ksets share their edge node.
 
-    Shipped designs are in DESIGNS.
+    Shipped designs are in DESIGNS; others are saved by name in design_dir().
 
     Attributes:
     -----------
@@ -244,6 +248,118 @@ DESIGNS = {
 }
 DEFAULT_DESIGN = "lcdm_act_2026_12"
 
+def design_dir():
+    """
+    Directory of the saved designs: $ABCMB_KGRID_DIR, else ~/.cache/abcmb/k_grids.
+
+    Returns:
+    --------
+    str
+        Directory path
+    """
+    return os.environ.get("ABCMB_KGRID_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "abcmb", "k_grids")
+
+def read_design(name):
+    """
+    A design saved in design_dir().
+
+    Parameters:
+    -----------
+    name : str
+        Name of the design
+
+    Returns:
+    --------
+    dict or None
+        Its record ("name", "ksets" as [k_lo, k_hi, n, coord] lists, and the inputs that produced it), or None if
+        no design has this name
+    """
+    path = os.path.join(design_dir(), name + ".json")
+    if not os.path.isfile(path):
+        return None
+    with open(path) as f:
+        return json.load(f)
+
+def save_design(name, ksets, meta=None, overwrite=False):
+    """
+    Save ksets under a name, as <name>.json in design_dir().  A name holds one design: saving other ksets under
+    a name in use is refused unless overwrite.
+
+    Parameters:
+    -----------
+    name : str
+        Name: letters, digits, "_", "." and "-", not one of DESIGNS
+    ksets : KSets
+        The ksets
+    meta : dict or None, optional
+        What produced them, saved alongside.  Defaults to None.
+    overwrite : bool, optional
+        Replace a design saved under the same name.  Defaults to False.
+
+    Returns:
+    --------
+    str
+        Path of the saved design
+    """
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name) or name in DESIGNS:
+        raise ValueError(f"cannot save a design as {name!r}: use letters, digits, '_', '.', '-', and not a name in DESIGNS")
+    path = os.path.join(design_dir(), name + ".json")
+    old = read_design(name)
+    if old is not None and not overwrite:
+        if not bool(KSets(old["ksets"]) == ksets):
+            raise ValueError(f"a different design is saved as {name!r} in {design_dir()}: pick another name or pass "
+                             "overwrite=True")
+        return path
+    os.makedirs(design_dir(), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(dict(meta or {}, name=name, ksets=[[s.k_lo, s.k_hi, s.n, s.coord] for s in ksets.ksets]), f,
+                  indent=1, sort_keys=True, default=str)
+    os.replace(tmp, path)
+    return path
+
+def find_design(key):
+    """
+    The saved design made from given inputs.
+
+    Parameters:
+    -----------
+    key : str
+        Key of the inputs (utils.kdesign.design_key), saved with each design
+
+    Returns:
+    --------
+    tuple or None
+        (name, KSets), or None if no saved design has this key
+    """
+    d = design_dir()
+    if not os.path.isdir(d):
+        return None
+    for fn in sorted(os.listdir(d)):
+        if fn.endswith(".json"):
+            try:
+                with open(os.path.join(d, fn)) as f:
+                    rec = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if rec.get("key") == key:
+                return rec["name"], KSets(rec["ksets"])
+    return None
+
+
+def list_designs():
+    """
+    Names of the designs shipped with ABCMB, then of those saved in design_dir().
+
+    Returns:
+    --------
+    list
+        Names
+    """
+    d = design_dir()
+    saved = sorted(fn[:-5] for fn in os.listdir(d) if fn.endswith(".json")) if os.path.isdir(d) else []
+    return list(DESIGNS) + saved
+
 
 def resolve_ksets(ksets):
     """
@@ -252,7 +368,8 @@ def resolve_ksets(ksets):
     Parameters:
     -----------
     ksets : str or KSets
-        The name of a design in DESIGNS, or the ksets themselves
+        The name of a design in DESIGNS or saved in design_dir(), the path of a saved design (.json), or the ksets
+        themselves
 
     Returns:
     --------
@@ -261,7 +378,14 @@ def resolve_ksets(ksets):
     """
     if isinstance(ksets, KSets):
         return ksets
-    if isinstance(ksets, str) and ksets in DESIGNS:
-        return DESIGNS[ksets]
-    raise ValueError(f"ksets must be a knodes.KSets or the name of a design in knodes.DESIGNS {sorted(DESIGNS)}, "
-                     f"not {ksets!r}")
+    if isinstance(ksets, str):
+        if ksets in DESIGNS:
+            return DESIGNS[ksets]
+        if ksets.endswith(".json") and os.path.isfile(ksets):
+            with open(ksets) as f:
+                return KSets(json.load(f)["ksets"])
+        rec = read_design(ksets)
+        if rec is not None:
+            return KSets(rec["ksets"])
+    raise ValueError(f"ksets must be a knodes.KSets, the name of a design in knodes.DESIGNS {sorted(DESIGNS)} or saved "
+                     f"in {design_dir()}, or the path of a saved design, not {ksets!r}")
