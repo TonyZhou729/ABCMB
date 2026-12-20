@@ -71,7 +71,7 @@ def design_ksets(params, tol=0.01, dtol=0.1, directions=("omega_b", "omega_cdm",
     The ksets of sparse k nodes for a model, such that interpolating its perturbations from the nodes changes none
     of its spectra, nor their derivatives, by more than a tolerance.
 
-    Begin by solving perturbations+derivatives the dense grid with its steps scaled by dense.  A kset [k_lo, k_hi] 
+    Begin by solving perturbations+derivatives on the dense grid with its steps scaled by dense.  A kset [k_lo, k_hi] 
     with n Chebyshev points is accepted if replacing those dense tables by the kset's interpolant moves no C_l by 
     more than tol / 2, and no derivative of a C_l by more than dtol / 2 of that derivative's largest value over l.
     A kset that fails at n_max is split in two (recursive splitting as in Chebfun, Pachon, Platte & Trefethen 2010). 
@@ -209,18 +209,29 @@ def design_ksets(params, tol=0.01, dtol=0.1, directions=("omega_b", "omega_cdm",
         val, der = errors(ksets)
         return max(val, der * tol / dtol) if dtol else val
 
-    # split will try each of these node counts in order, up to n_max
+    # split do a binary search on this array, up to n_max
     ladder = [n for n in (5, 7, 9, 11, 13, 17, 21, 25, 33, 41, 49, 65, 81, 97, 129) if n <= n_max]
+
+    def smallest(make, ns):
+        # The smallest n of ns (ascending) for which the kset make(n) passes alone: None if the largest fails,
+        # otherwise found by bisection
+        if not ns or change([make(ns[-1])]) >= 0.5 * tol:
+            return None
+        lo, hi = 0, len(ns) - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if change([make(ns[mid])]) < 0.5 * tol:
+                hi = mid
+            else:
+                lo = mid + 1
+        return ns[hi]
 
     def split(lo, hi):
         best = None
-        for coord in ("log", "lin"):
-            for n in ladder:
-                if best is not None and n >= best.n:
-                    break
-                if change([KSet(lo, hi, n, coord)]) < 0.5 * tol:
-                    best = KSet(lo, hi, n, coord)
-                    break
+        for coord in ("log", "lin"):     # "log" is kept if these end up being equivalent
+            n = smallest(lambda n: KSet(lo, hi, n, coord), ladder)
+            if n is not None and (best is None or n < best.n):
+                best = KSet(lo, hi, n, coord)
         if best is not None:
             if verbose:
                 print(f"[design_ksets] [{lo:.3e}, {hi:.3e}] {best.n} {best.coord}", flush=True)
@@ -241,8 +252,13 @@ def design_ksets(params, tol=0.01, dtol=0.1, directions=("omega_b", "omega_cdm",
     i = 0
     while i < len(ksets) - 1:  # merge neighbours
         a, b = ksets[i], ksets[i + 1]
-        merged = next((KSet(a.k_lo, b.k_hi, n, coord) for coord in ("log", "lin") for n in range(max(a.n, b.n), a.n + b.n - 1)
-                       if n <= n_max and change([KSet(a.k_lo, b.k_hi, n, coord)]) < 0.5 * tol), None)
+        ns = [n for n in range(max(a.n, b.n), a.n + b.n - 1) if n <= n_max]
+        merged = None
+        for coord in ("log", "lin"):
+            n = smallest(lambda n: KSet(a.k_lo, b.k_hi, n, coord), ns)
+            if n is not None:
+                merged = KSet(a.k_lo, b.k_hi, n, coord)
+                break
         if merged is None:
             i += 1
         else:
