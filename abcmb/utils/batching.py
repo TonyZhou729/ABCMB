@@ -193,16 +193,16 @@ def jvp_stage_chunked(fn, primals, tangents, chunk=None, shardfn=None, dir_shard
 
 def equal_chunk(n, per_device, n_dev=1):
     """
-    Chunk size for jvp_stage_chunked that splits a batch into chunks of equal size.
+    Utility to compute chunk size that splits n entries into chunks of equal size.
 
     Parameters:
     -----------
     n : int
-        Batch size, a multiple of n_dev
+        Number of entries, a multiple of n_dev
     per_device : int or None
-        Largest number of batch entries per device in one chunk
+        Largest number of entries per device in one chunk
     n_dev : int, optional
-        Number of devices the batch is split across.  Defaults to 1.
+        Number of devices the entries are split across.  Defaults to 1.
 
     Returns:
     --------
