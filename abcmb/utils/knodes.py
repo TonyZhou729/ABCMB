@@ -229,16 +229,14 @@ class KSets(eqx.Module):
 
 # Designs shipped with ABCMB, by name.
 DESIGNS = {
-    # LCDM, massless neutrinos, tol = 0.01 %: below k = 0.0251 / Mpc designed with derivatives (dtol = 0.1 % on TT, TE,
-    # EE, pp along the six LCDM parameters) at l_max = 2500, at a cosmology within 2 sigma of the Planck 2018 means;
-    # above, on values at the Planck 2018 means with l_max = 6325, delta_l_max = 1800, l_max_g = 40, l_max_pol_g = 60.
-    # 197 nodes to k = 1.03 / Mpc.  Does not need to be regenerated for massive neutrinos or for other LCDM parameter 
-    # values
+    # LCDM, massless neutrinos: utils.kdesign.design_ksets(tol=0.01, dtol=0.1, the six LCDM directions, n_max=49,
+    # dense=0.25) at the Planck 2018 means with lensing, l_max = 6325, delta_l_max = 1800, l_max_g = 40,
+    # l_max_pol_g = 60, lna_grid_mode = "recomb", max_steps_PE = 8000 (key kd-1ce68afd37dd8a98).  211 nodes to
+    # k = 1.03 / Mpc; spectra within 0.0097 %, derivatives within 0.072 %.
     "lcdm_act_2026_12": KSets((
-        KSet(7.048865555577486e-06, 0.003246240122573175, 28, "lin"),
-        KSet(0.003246240122573175, 0.009021059421611797, 47, "log"),
-        KSet(0.009021059421611797, 0.01704495569524978, 31, "lin"),
-        KSet(0.01704495569524978, 0.025068851968887761, 6, "log"),
+        KSet(7.048865555577486e-06, 0.005668854564030295, 45, "lin"),
+        KSet(0.005668854564030295, 0.011921060183508395, 40, "lin"),
+        KSet(0.011921060183508395, 0.025068851968887761, 40, "log"),
         KSet(0.025068851968887761, 0.23312730427428063, 35, "log"),
         KSet(0.23312730427428063, 0.49024447413181538, 29, "log"),
         KSet(0.49024447413181538, 1.030937346292196, 27, "log"),
