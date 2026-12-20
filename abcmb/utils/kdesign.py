@@ -225,6 +225,10 @@ def design_ksets(params, tol=0.01, dtol=0.1, directions=("omega_b", "omega_cdm",
             if verbose:
                 print(f"[design_ksets] [{lo:.3e}, {hi:.3e}] {best.n} {best.coord}", flush=True)
             return [best]
+        if np.count_nonzero((k > lo) & (k < hi)) < 2:
+            raise ValueError(f"no kset of up to n_max = {n_max} nodes meets tol = {tol} % / dtol = {dtol} % on "
+                             f"[{lo:.4e}, {hi:.4e}] / Mpc, which holds fewer than two reference modes: loosen tol or "
+                             "dtol, or raise n_max")
         mid = np.sqrt(lo * hi) if hi / lo > 3. else 0.5 * (lo + hi)
         return split(lo, mid) + split(mid, hi)
 
