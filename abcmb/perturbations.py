@@ -9,7 +9,7 @@ from .utils import constants as cnst
 from .utils.fixediter_kvaerno5 import FixedIterKvaerno5, check_structure, jacobian_structure
 from .utils import quadrature
 from .utils import tables
-from .utils.batching import jvp_stage
+from .utils.batching import jvp_stage, equal_chunk
 from .utils.deprecation import _REGISTRY
 
 import os
@@ -146,7 +146,7 @@ class PerturbationEvolver(eqx.Module):
         args : tuple
             Background cosmology and cosmological parameters (BG, params)
         k_chunk_size : int, optional
-            Number of wavenumbers per compiled kernel.  Defaults to 100.
+            Max number of wavenumbers per compiled kernel.  Defaults to 100.
         args_dot : tuple or None, optional
             Tangents of args with a leading direction axis, as in
             utils.batching.jvp_stage, which runs each k chunk.  Defaults to None
@@ -167,13 +167,16 @@ class PerturbationEvolver(eqx.Module):
         if self.specs["PE_solver"] == "fixediter_kvaerno5":
             self = self.probe_structure(args, batched=True)
         lna, lna_dot = jvp_stage(self._lna_grid_vmapped, args, args_dot)
-        k_axis = self.k_axis_perturbations
+        # equal chunks (just one compiled kernel)
+        n_k = len(self.k_axis_perturbations)
+        k_chunk_size = equal_chunk(n_k, k_chunk_size)
+        k_axis = jnp.concatenate([self.k_axis_perturbations, jnp.repeat(self.k_axis_perturbations[-1:], -n_k % k_chunk_size)])
         chunks = [jvp_stage(eqx.Partial(self._table_chunk, k_axis[i:i + k_chunk_size]), (lna, args),
                             None if args_dot is None else (lna_dot, args_dot))
                   for i in range(0, len(k_axis), k_chunk_size)]
         # concatenate and then just rewrite lna since it's shared across all chunks
         def concat(tables):
-            PT = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=-1), *tables)
+            PT = jax.tree_util.tree_map(lambda *xs: jnp.concatenate(xs, axis=-1)[..., :n_k], *tables) # remove any padding
             return eqx.tree_at(lambda t: t.lna, PT, tables[0].lna)
         PT = concat([c[0] for c in chunks])
         return PT if args_dot is None else (PT, concat([c[1] for c in chunks]))
