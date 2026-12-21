@@ -18,25 +18,6 @@ phi1_tab = jnp.array(np.loadtxt(file_dir+"/bessel_tab/phi1.txt"))
 xphi2_tab = jnp.array(np.loadtxt(file_dir+"/bessel_tab/xphi2.txt"))
 phi2_tab = jnp.array(np.loadtxt(file_dir+"/bessel_tab/phi2.txt"))
 
-try:
-    gpus = jax.devices('gpu')
-    bessel_l_tab = jax.device_put(
-        bessel_l_tab, device=gpus[0])
-    xphi0_tab = jax.device_put(
-        xphi0_tab, device=gpus[0])
-    phi0_tab = jax.device_put(
-        phi0_tab, device=gpus[0])
-    xphi1_tab = jax.device_put(
-        xphi1_tab, device=gpus[0])
-    phi1_tab = jax.device_put(
-        phi1_tab, device=gpus[0])
-    xphi2_tab = jax.device_put(
-        xphi2_tab, device=gpus[0])
-    phi2_tab = jax.device_put(
-        phi2_tab, device=gpus[0])
-except:
-    pass
-
 # More accurate large-x asymptotic expansion of spherical Bessel functions.  Debye's expansion of
 # J_{l+1/2}(x), DLMF 10.19.6 https://dlmf.nist.gov/10.19.
 def j(l, x):
