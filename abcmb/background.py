@@ -9,6 +9,7 @@ import optimistix as optx
 from hyrex.array_with_padding import array_with_padding
 from hyrex import recomb_functions
 from hyrex.hyrex import RecombInputs
+from linx.root_finder import chord_root_finder
 from .utils import interpolators
 from .utils import constants as cnst
 from .utils.deprecation import deprecated
@@ -375,7 +376,7 @@ class BackgroundPreRecomb(eqx.Module):
 
         sol = diffeqsolve(
             term,
-            solver=Kvaerno5(),
+            solver=Kvaerno5(root_finder=chord_root_finder()),
             t0=lna_cut,
             t1=lna_end,
             dt0=1e-5,
