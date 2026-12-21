@@ -4,6 +4,7 @@ import numpy as np
 from jax import vmap, lax
 import diffrax
 import equinox as eqx
+from linx.root_finder import chord_root_finder
 
 from .utils import constants as cnst
 from .utils.fixediter_kvaerno5 import FixedIterKvaerno5, check_structure, jacobian_structure
@@ -664,7 +665,7 @@ class PerturbationEvolver(eqx.Module):
         fixediter = self.specs["PE_solver"] == "fixediter_kvaerno5"
         if fixediter and self.jac_structure is None:
             raise ValueError("fixediter_kvaerno5 needs a Jacobian structure: see probe_structure.")
-        solver = FixedIterKvaerno5(structure=self.jac_structure) if fixediter else diffrax.Kvaerno5()
+        solver = FixedIterKvaerno5(structure=self.jac_structure) if fixediter else diffrax.Kvaerno5(root_finder=chord_root_finder())
 
         # Three tiers: small k, large k, and the lensing-only extension above
         # specs["k_limber_start"] (inf unless the k-grid was extended for the
