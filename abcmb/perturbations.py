@@ -12,6 +12,7 @@ from .utils import quadrature
 from .utils import tables
 from .utils.batching import jvp_stage, equal_chunk
 from .utils.deprecation import _REGISTRY
+from .utils.xla_utils import row_major
 
 import os
 import warnings
@@ -129,7 +130,7 @@ class PerturbationEvolver(eqx.Module):
         else: 
             _, res = lax.scan(scan_fun, None, self.k_axis_perturbations)      # res has shape (Nk, Nlna, Ny)
 
-        res = res.transpose(2, 1, 0) # Transpose so the shape is (Ny, Nlna, Nk), easier for vmapping over in PT
+        res = row_major(res).transpose(2, 1, 0) # Transpose so the shape is (Ny, Nlna, Nk), easier for vmapping over in PT
 
         PT = self.make_output_table(lna, res, args)
         return PT
@@ -242,7 +243,7 @@ class PerturbationEvolver(eqx.Module):
         array of utils.tables.PerturbationTable
             Organized perturbation data for interpolation for k chunk
         """
-        modes = self._evolve_chunk(k, lna, args)
+        modes = row_major(self._evolve_chunk(k, lna, args))
         return vmap(lambda l, m, a: self.make_output_table(l, m, a, k=k))(lna, modes.transpose(1, 3, 2, 0), args)
 
     def get_starting_time(self, k, args):
