@@ -1,6 +1,7 @@
 import jax
-from jax import config
+from jax import config, lax
 import jax.numpy as jnp
+from interpax import CubicHermiteSpline
 
 config.update("jax_enable_x64", True)
 
@@ -117,6 +118,58 @@ def fast_interp_hermite(x, xp_min, xp_max, fp, dfp):
     t3 = t2 * t
     return ((2. * t3 - 3. * t2 + 1.) * fp[i0] + (t3 - 2. * t2 + t) * h * dfp[i0]
             + (3. * t2 - 2. * t3) * fp[i1] + (t3 - t2) * h * dfp[i1])
+
+def cubic_spline(x, y, xq):
+    """
+    Not-a-knot cubic spline through (x, y), evaluated at xq.
+
+    Same spline as interpax.CubicSpline(x, y, check=False)(xq), but the knot
+    slopes are solved by the Thomas algorithm in a lax.scan.
+
+    Parameters:
+    -----------
+    x : array
+        Strictly increasing knots, shape (n,) with n >= 4
+    y : array
+        Values at the knots, shape (n, ...)
+    xq : array
+        Query points
+
+    Returns:
+    --------
+    array
+        Spline values at xq, shape xq.shape + y.shape[1:]
+    """
+    dx = jnp.diff(x)
+    dxr = dx.reshape((-1,) + (1,) * (y.ndim - 1))
+    df = jnp.diff(y, axis=0) / dxr
+    d0, d1 = x[2] - x[0], x[-1] - x[-3]
+    zero = jnp.zeros(1, dx.dtype)
+    lower = jnp.concatenate([zero, dx[1:], d1[None]])
+    diag = jnp.concatenate([dx[1:2], 2. * (dx[:-1] + dx[1:]), dx[-2:-1]])
+    upper = jnp.concatenate([d0[None], dx[:-1], zero])
+    rhs = jnp.concatenate([
+        (((dx[0] + 2. * d0) * dx[1] * df[0] + dx[0]**2 * df[1]) / d0)[None],
+        3. * (dxr[1:] * df[:-1] + dxr[:-1] * df[1:]),
+        ((dx[-1]**2 * df[-2] + (2. * d1 + dx[-1]) * dx[-2] * df[-1]) / d1)[None],
+    ])
+
+    def eliminate(carry, row):
+        c_prev, r_prev = carry
+        a, b, c, r = row
+        denom = b - a * c_prev
+        carry = (c / denom, (r - a * r_prev) / denom)
+        return carry, carry
+
+    def substitute(s_next, row):
+        c, r = row
+        s = r - c * s_next
+        return s, s
+
+    s_end = jnp.zeros(rhs.shape[1:], rhs.dtype)
+    _, (cs, rs) = lax.scan(eliminate, (jnp.zeros((), rhs.dtype), s_end), (lower, diag, upper, rhs), unroll=32)
+    _, slopes = lax.scan(substitute, s_end, (cs, rs), reverse=True, unroll=32)
+    return CubicHermiteSpline(x, y, slopes, check=False)(xq)
 
 
 def loglog_interp(x, xp, fp):

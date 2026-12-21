@@ -1025,7 +1025,8 @@ class SpectrumSolver(eqx.Module):
             if self.ksets is not None:
                 interp_column = lambda col : self.k_node_matrix @ col[:n_cmb]
             else:
-                interp_column = lambda col : CubicSpline(log_k_cmb, col[:n_cmb], check=False)(jnp.log10(k_axis))
+                # interp_column = lambda col : CubicSpline(log_k_cmb, col[:n_cmb], check=False)(jnp.log10(k_axis))
+                interp_column = lambda col : interpolators.cubic_spline(log_k_cmb, col[:n_cmb], jnp.log10(k_axis))
 
             # Found that this is much much faster than RegularGridInterpolator
             photon_sp = PT.species_perturbations["Photon"]
