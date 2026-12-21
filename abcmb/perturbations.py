@@ -619,7 +619,7 @@ class PerturbationEvolver(eqx.Module):
         Requires concretized values, will not work under an outer jax.jit.
         """
         primal = jax.tree_util.tree_map(lambda x: lax.stop_gradient(x) if eqx.is_array(x) else x, args)
-        pattern = jax.core.concrete_or_error(
+        pattern = jax._src.core.concrete_or_error(
             np.asarray, self.jacobian_pattern(primal, batched),
             "fixediter_kvaerno5 finds its Jacobian structure from concrete cosmologies, so it does not run "
             "under an outer jax.jit; use PE_solver='kvaerno5' there.")
